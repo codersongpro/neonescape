@@ -31,9 +31,16 @@ export interface PlayerCombatStats {
   attackDamage: number;
   attackRange: number;
   dashDurationMs: number;
+  /** 돌진 사용 후 설정되는 전체 재사용 대기시간입니다. */
+  dashCooldownDurationMs: number;
   pickupRadius: number;
+  /** 연쇄 공격이 추가로 맞힐 수 있는 적 수입니다. */
   chainTargets: number;
+  /** 연쇄 대상에 적용하는 원래 공격력의 비율입니다. */
+  chainDamageMultiplier: number;
   projectilePierces: number;
+  /** 실드 방어 한 번이 다시 준비되는 간격입니다. */
+  shieldRechargeDurationMs: number;
 }
 
 export interface PlayerState {
@@ -43,9 +50,12 @@ export interface PlayerState {
   experience: number;
   level: number;
   attackCooldownMs: number;
+  /** 현재 돌진을 다시 사용할 때까지 남은 시간입니다. */
   dashCooldownMs: number;
   dashRemainingMs: number;
   invulnerabilityMs: number;
+  /** 다음 실드 방어가 준비될 때까지 남은 시간입니다. */
+  shieldCooldownMs: number;
   upgradeStacks: Record<UpgradeId, number>;
   combat: PlayerCombatStats;
 }
