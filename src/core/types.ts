@@ -56,6 +56,10 @@ export interface PlayerState {
   invulnerabilityMs: number;
   /** 다음 실드 방어가 준비될 때까지 남은 시간입니다. */
   shieldCooldownMs: number;
+  /** 현재 즉시 사용할 수 있는 실드 방어 횟수입니다. */
+  shieldCharges: number;
+  /** 재충전으로 보관할 수 있는 최대 실드 방어 횟수입니다. */
+  shieldMaxCharges: number;
   upgradeStacks: Record<UpgradeId, number>;
   combat: PlayerCombatStats;
 }

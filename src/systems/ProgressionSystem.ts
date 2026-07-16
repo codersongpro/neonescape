@@ -52,6 +52,8 @@ export function applyUpgrade(state: RunState, id: UpgradeId): void {
     return;
   }
 
+  state.status = "running";
+
   switch (definition.effect.kind) {
     case "attack-damage":
       state.player.combat.attackDamage *= definition.effect.multiplier;
@@ -75,6 +77,14 @@ export function applyUpgrade(state: RunState, id: UpgradeId): void {
     case "shield-recharge":
       state.player.combat.shieldRechargeDurationMs = definition.effect.durationMs;
       state.player.shieldCooldownMs = definition.effect.durationMs;
+      state.player.shieldMaxCharges = Math.min(
+        definition.maxStacks ?? state.player.shieldMaxCharges,
+        state.player.shieldMaxCharges + 1,
+      );
+      state.player.shieldCharges = Math.min(
+        state.player.shieldMaxCharges,
+        state.player.shieldCharges + 1,
+      );
       break;
     case "heal":
       state.player.health = Math.min(
@@ -88,7 +98,8 @@ export function applyUpgrade(state: RunState, id: UpgradeId): void {
 }
 
 function getRequiredExperience(level: number): number {
+  const clampedLevel = Math.max(1, level);
   return EXPERIENCE_REQUIREMENTS[
-    Math.min(level - 1, EXPERIENCE_REQUIREMENTS.length - 1)
+    Math.min(clampedLevel - 1, EXPERIENCE_REQUIREMENTS.length - 1)
   ];
 }

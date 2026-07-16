@@ -37,6 +37,8 @@ export function createInitialRunState(): RunState {
       dashRemainingMs: 0,
       invulnerabilityMs: 0,
       shieldCooldownMs: 0,
+      shieldCharges: 0,
+      shieldMaxCharges: 0,
       upgradeStacks: createUpgradeStacks(),
       combat: {
         moveSpeed: GAME_CONFIG.moveSpeed,
