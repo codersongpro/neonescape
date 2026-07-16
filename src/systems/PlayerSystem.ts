@@ -29,11 +29,17 @@ export function updatePlayer(
     }
   }
 
-  const direction = player.dashRemainingMs > 0 ? normalize(player.lastMove) : move;
-  const speed = player.dashRemainingMs > 0 ? DASH_SPEED : player.combat.moveSpeed;
-  movePlayer(state, direction, speed, deltaMs);
+  const dashMoveMs = Math.min(deltaMs, player.dashRemainingMs);
+  if (dashMoveMs > 0) {
+    movePlayer(state, normalize(player.lastMove), DASH_SPEED, dashMoveMs);
+    player.dashRemainingMs -= dashMoveMs;
+  }
 
-  player.dashRemainingMs = Math.max(0, player.dashRemainingMs - deltaMs);
+  const regularMoveMs = deltaMs - dashMoveMs;
+  if (regularMoveMs > 0) {
+    movePlayer(state, move, player.combat.moveSpeed, regularMoveMs);
+  }
+
   player.dashCooldownMs = Math.max(0, player.dashCooldownMs - deltaMs);
   player.invulnerabilityMs = Math.max(0, player.invulnerabilityMs - deltaMs);
   rechargeShield(player, deltaMs);

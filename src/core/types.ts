@@ -65,6 +65,7 @@ export interface PlayerState {
 }
 
 export type EnemyType = "chaser" | "dasher" | "shooter" | "elite";
+export type EnemyDashPhase = "telegraph" | "dashing" | "recovering";
 
 export interface EnemyState {
   id: string;
@@ -74,6 +75,9 @@ export interface EnemyState {
   type: EnemyType;
   attackCooldownMs?: number;
   dashCooldownMs?: number;
+  dashPhase?: EnemyDashPhase;
+  dashPhaseRemainingMs?: number;
+  dashDirection?: Vec2;
 }
 
 export type ProjectileType = "player" | "enemy";
@@ -90,6 +94,7 @@ export interface ProjectileState {
   chainTargets: number;
   chainDamageMultiplier: number;
   hitEnemyIds: string[];
+  remainingLifetimeMs: number;
 }
 
 export interface PickupState {
@@ -107,6 +112,7 @@ export interface ExtractionState {
 
 export interface RunState {
   elapsedMs: number;
+  spawnAccumulatorMs: number;
   nextEnemyId: number;
   nextProjectileId: number;
   nextPickupId: number;

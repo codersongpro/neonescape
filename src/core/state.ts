@@ -22,6 +22,7 @@ function createUpgradeStacks(): Record<UpgradeId, number> {
 export function createInitialRunState(): RunState {
   return {
     elapsedMs: 0,
+    spawnAccumulatorMs: 0,
     nextEnemyId: 0,
     nextProjectileId: 0,
     nextPickupId: 0,

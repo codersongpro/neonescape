@@ -50,6 +50,19 @@ describe("updatePickups", () => {
     expect(state.player.experience).toBe(1);
   });
 
+  it("레벨업 직전 여러 조각 중 남은 조각을 다음 프레임까지 보존한다", () => {
+    const state = createInitialRunState();
+    state.player.experience = 9;
+    state.pickups = [pickup("level-up", 650, 360), pickup("preserved", 650, 360)];
+
+    updatePickups(state);
+
+    expect(state.player.level).toBe(2);
+    expect(state.status).toBe("choosing-upgrade");
+    expect(state.player.experience).toBe(0);
+    expect(state.pickups.map((current) => current.id)).toEqual(["preserved"]);
+  });
+
   it("uses the upgraded pickup radius", () => {
     const state = createInitialRunState();
     state.pickups = [pickup("far", 705, 360)];

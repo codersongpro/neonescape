@@ -1,12 +1,20 @@
+import { GAME_CONFIG } from "../core/config";
 import type { EnemyState, ProjectileState, RunState, SessionEvent, Vec2 } from "../core/types";
 import { ENEMY_DEFINITIONS } from "../data/enemies";
 import { applyPlayerDamage } from "./PlayerSystem";
 
 const CONTACT_RANGE = 30;
+const DASHER_TELEGRAPH_MS = 300;
+const DASHER_DASH_MS = 200;
+const DASHER_RECOVERY_MS = 700;
+const DASHER_SPEED_MULTIPLIER = 3;
 const SHOOTER_MIN_RANGE = 180;
 const SHOOTER_MAX_RANGE = 260;
+const SHOOTER_ATTACK_INTERVAL_MS = 900;
 const ELITE_SHOCKWAVE_RANGE = 100;
+const ELITE_ATTACK_INTERVAL_MS = 1_200;
 const ENEMY_PROJECTILE_SPEED = 420;
+const ENEMY_PROJECTILE_LIFETIME_MS = 3_000;
 const ENEMY_PROJECTILE_HIT_RANGE = 18;
 
 export function updateEnemies(state: RunState, deltaMs: number): SessionEvent[] {
@@ -42,12 +50,32 @@ function updateChaser(state: RunState, enemy: EnemyState, deltaMs: number, event
 }
 
 function updateDasher(state: RunState, enemy: EnemyState, deltaMs: number, events: SessionEvent[]): void {
-  const isDashing = (enemy.dashCooldownMs ?? 0) <= 0;
-  if (isDashing) {
-    enemy.dashCooldownMs = 1_200;
+  initializeDasherState(enemy);
+  let remainingDeltaMs = deltaMs;
+
+  while (remainingDeltaMs > 0) {
+    const phaseRemainingMs = enemy.dashPhaseRemainingMs ?? 0;
+    const phaseDeltaMs = Math.min(remainingDeltaMs, phaseRemainingMs);
+
+    if (enemy.dashPhase === "dashing") {
+      moveInDirection(
+        enemy,
+        enemy.dashDirection ?? { x: 0, y: 0 },
+        ENEMY_DEFINITIONS.dasher.speed * DASHER_SPEED_MULTIPLIER,
+        phaseDeltaMs,
+      );
+    } else {
+      enemy.velocity = { x: 0, y: 0 };
+    }
+
+    remainingDeltaMs -= phaseDeltaMs;
+    enemy.dashPhaseRemainingMs = phaseRemainingMs - phaseDeltaMs;
+
+    if (enemy.dashPhaseRemainingMs <= 0) {
+      advanceDasherPhase(enemy, state.player.position);
+    }
   }
-  moveToward(enemy, state.player.position, ENEMY_DEFINITIONS.dasher.speed * (isDashing ? 3 : 1), deltaMs);
-  enemy.dashCooldownMs = Math.max(0, (enemy.dashCooldownMs ?? 0) - deltaMs);
+
   applyContactDamage(state, enemy, events);
 }
 
@@ -59,23 +87,76 @@ function updateShooter(state: RunState, enemy: EnemyState, deltaMs: number): voi
     moveToward(enemy, state.player.position, -ENEMY_DEFINITIONS.shooter.speed, deltaMs);
   }
 
-  if ((enemy.attackCooldownMs ?? 0) <= 0) {
-    state.projectiles.push(createEnemyProjectile(state, enemy));
-    enemy.attackCooldownMs = 900;
+  const updatedDistance = Math.sqrt(squaredDistance(enemy.position, state.player.position));
+  if (updatedDistance >= SHOOTER_MIN_RANGE && updatedDistance <= SHOOTER_MAX_RANGE) {
+    processPeriodicAttacks(enemy, deltaMs, SHOOTER_ATTACK_INTERVAL_MS, () => {
+      state.projectiles.push(createEnemyProjectile(state, enemy));
+    });
+  } else {
+    enemy.attackCooldownMs = Math.max(0, (enemy.attackCooldownMs ?? 0) - deltaMs);
   }
-  enemy.attackCooldownMs = Math.max(0, (enemy.attackCooldownMs ?? 0) - deltaMs);
 }
 
 function updateElite(state: RunState, enemy: EnemyState, deltaMs: number, events: SessionEvent[]): void {
   moveToward(enemy, state.player.position, ENEMY_DEFINITIONS.elite.speed, deltaMs);
-  if (
-    squaredDistance(enemy.position, state.player.position) <= ELITE_SHOCKWAVE_RANGE * ELITE_SHOCKWAVE_RANGE &&
-    (enemy.attackCooldownMs ?? 0) <= 0
-  ) {
-    events.push(...applyPlayerDamage(state, ENEMY_DEFINITIONS.elite.damage));
-    enemy.attackCooldownMs = 1_200;
+  if (squaredDistance(enemy.position, state.player.position) <= ELITE_SHOCKWAVE_RANGE * ELITE_SHOCKWAVE_RANGE) {
+    processPeriodicAttacks(enemy, deltaMs, ELITE_ATTACK_INTERVAL_MS, () => {
+      events.push(...applyPlayerDamage(state, ENEMY_DEFINITIONS.elite.damage));
+    });
+  } else {
+    enemy.attackCooldownMs = Math.max(0, (enemy.attackCooldownMs ?? 0) - deltaMs);
   }
-  enemy.attackCooldownMs = Math.max(0, (enemy.attackCooldownMs ?? 0) - deltaMs);
+}
+
+function initializeDasherState(enemy: EnemyState): void {
+  if (enemy.dashPhase !== undefined && enemy.dashPhaseRemainingMs !== undefined) return;
+  enemy.dashPhase = "telegraph";
+  enemy.dashPhaseRemainingMs = DASHER_TELEGRAPH_MS;
+  enemy.dashDirection = { x: 0, y: 0 };
+}
+
+function advanceDasherPhase(enemy: EnemyState, playerPosition: Vec2): void {
+  switch (enemy.dashPhase) {
+    case "telegraph":
+      enemy.dashPhase = "dashing";
+      enemy.dashPhaseRemainingMs = DASHER_DASH_MS;
+      enemy.dashDirection = normalize({
+        x: playerPosition.x - enemy.position.x,
+        y: playerPosition.y - enemy.position.y,
+      });
+      return;
+    case "dashing":
+      enemy.dashPhase = "recovering";
+      enemy.dashPhaseRemainingMs = DASHER_RECOVERY_MS;
+      enemy.velocity = { x: 0, y: 0 };
+      return;
+    case "recovering":
+      enemy.dashPhase = "telegraph";
+      enemy.dashPhaseRemainingMs = DASHER_TELEGRAPH_MS;
+      enemy.dashDirection = { x: 0, y: 0 };
+      return;
+  }
+}
+
+function processPeriodicAttacks(
+  enemy: EnemyState,
+  deltaMs: number,
+  intervalMs: number,
+  attack: () => void,
+): void {
+  let remainingDeltaMs = deltaMs;
+  if ((enemy.attackCooldownMs ?? 0) <= 0) {
+    attack();
+    enemy.attackCooldownMs = intervalMs;
+  }
+
+  while (remainingDeltaMs >= (enemy.attackCooldownMs ?? intervalMs)) {
+    remainingDeltaMs -= enemy.attackCooldownMs ?? intervalMs;
+    attack();
+    enemy.attackCooldownMs = intervalMs;
+  }
+
+  enemy.attackCooldownMs = (enemy.attackCooldownMs ?? intervalMs) - remainingDeltaMs;
 }
 
 function applyContactDamage(state: RunState, enemy: EnemyState, events: SessionEvent[]): void {
@@ -94,11 +175,16 @@ function moveEnemyProjectiles(state: RunState, deltaMs: number): SessionEvent[] 
       continue;
     }
 
+    const start = { ...projectile.position };
     projectile.position.x += projectile.velocity.x * (deltaMs / 1_000);
     projectile.position.y += projectile.velocity.y * (deltaMs / 1_000);
-    if (squaredDistance(projectile.position, state.player.position) <= ENEMY_PROJECTILE_HIT_RANGE ** 2) {
+    projectile.remainingLifetimeMs -= deltaMs;
+    if (
+      distanceToSegmentSquared(state.player.position, start, projectile.position) <=
+      ENEMY_PROJECTILE_HIT_RANGE ** 2
+    ) {
       events.push(...applyPlayerDamage(state, projectile.damage));
-    } else {
+    } else if (isProjectileActive(projectile)) {
       activeProjectiles.push(projectile);
     }
   }
@@ -127,11 +213,42 @@ function createEnemyProjectile(state: RunState, enemy: EnemyState): ProjectileSt
     chainTargets: 0,
     chainDamageMultiplier: 0,
     hitEnemyIds: [],
+    remainingLifetimeMs: ENEMY_PROJECTILE_LIFETIME_MS,
   };
+}
+
+function isProjectileActive(projectile: ProjectileState): boolean {
+  return (
+    projectile.remainingLifetimeMs > 0 &&
+    projectile.position.x >= 0 &&
+    projectile.position.x <= GAME_CONFIG.logicalWidth &&
+    projectile.position.y >= 0 &&
+    projectile.position.y <= GAME_CONFIG.logicalHeight
+  );
+}
+
+function distanceToSegmentSquared(point: Vec2, start: Vec2, end: Vec2): number {
+  const segmentX = end.x - start.x;
+  const segmentY = end.y - start.y;
+  const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+  if (segmentLengthSquared === 0) return squaredDistance(point, start);
+
+  const projection = Math.max(
+    0,
+    Math.min(1, ((point.x - start.x) * segmentX + (point.y - start.y) * segmentY) / segmentLengthSquared),
+  );
+  return squaredDistance(point, {
+    x: start.x + segmentX * projection,
+    y: start.y + segmentY * projection,
+  });
 }
 
 function moveToward(enemy: EnemyState, target: Vec2, speed: number, deltaMs: number): void {
   const direction = normalize({ x: target.x - enemy.position.x, y: target.y - enemy.position.y });
+  moveInDirection(enemy, direction, speed, deltaMs);
+}
+
+function moveInDirection(enemy: EnemyState, direction: Vec2, speed: number, deltaMs: number): void {
   enemy.velocity = { x: direction.x * speed, y: direction.y * speed };
   enemy.position.x += enemy.velocity.x * (deltaMs / 1_000);
   enemy.position.y += enemy.velocity.y * (deltaMs / 1_000);

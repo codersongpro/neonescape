@@ -62,6 +62,18 @@ describe("updatePlayer", () => {
     expect(state.player.dashCooldownMs).toBe(1);
   });
 
+  it("큰 delta를 돌진 구간과 일반 이동 구간으로 나누어 처리한다", () => {
+    const state = createInitialRunState();
+
+    updatePlayer(state, actions(1, 0, true), 1_000);
+
+    const expectedDistance = 880 * 0.14 + 220 * 0.86;
+    expect(state.player.position.x).toBeCloseTo(640 + expectedDistance);
+    expect(state.player.dashRemainingMs).toBe(0);
+    expect(state.player.invulnerabilityMs).toBe(0);
+    expect(state.player.dashCooldownMs).toBe(2_000);
+  });
+
   it("does not change a non-running or non-positive-delta simulation", () => {
     const paused = createInitialRunState();
     paused.status = "paused";
@@ -107,6 +119,19 @@ describe("applyPlayerDamage", () => {
     updatePlayer(state, actions(), 20_000);
     expect(state.player.shieldCharges).toBe(2);
     expect(state.player.shieldCooldownMs).toBe(0);
+  });
+
+  it("한 번의 45초 delta에서 실드를 두 번 충전하고 남은 시간을 보존한다", () => {
+    const state = createInitialRunState();
+    state.player.shieldMaxCharges = 3;
+    state.player.shieldCharges = 0;
+    state.player.shieldCooldownMs = 20_000;
+    state.player.combat.shieldRechargeDurationMs = 20_000;
+
+    updatePlayer(state, actions(), 45_000);
+
+    expect(state.player.shieldCharges).toBe(2);
+    expect(state.player.shieldCooldownMs).toBe(15_000);
   });
 
   it("applies health damage only after shields and invulnerability are unavailable", () => {

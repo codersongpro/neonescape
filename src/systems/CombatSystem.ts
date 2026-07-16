@@ -1,36 +1,51 @@
+import { GAME_CONFIG } from "../core/config";
 import type { EnemyState, ProjectileState, RunState, SessionEvent, Vec2 } from "../core/types";
 
 const PLAYER_PROJECTILE_SPEED = 720;
+const PLAYER_PROJECTILE_LIFETIME_MS = 2_000;
 const ENEMY_HIT_RADIUS = 18;
+export const CHAIN_RADIUS = 140;
 
 export function updateCombat(state: RunState, deltaMs: number): SessionEvent[] {
   if (state.status !== "running" || deltaMs <= 0) return [];
 
   movePlayerProjectiles(state, deltaMs);
+  const attackIntervalMs = state.player.combat.attackIntervalMs;
 
-  if (state.player.attackCooldownMs <= 0) {
-    fireAtNearestEnemy(state);
+  if (attackIntervalMs <= 0) {
+    if (state.player.attackCooldownMs <= 0) {
+      fireAtNearestEnemy(state);
+    } else {
+      state.player.attackCooldownMs = Math.max(0, state.player.attackCooldownMs - deltaMs);
+    }
     return [];
   }
 
-  state.player.attackCooldownMs -= deltaMs;
-
-  while (state.player.attackCooldownMs <= 0) {
-    if (!fireAtNearestEnemy(state)) break;
+  let remainingDeltaMs = deltaMs;
+  if (state.player.attackCooldownMs <= 0) {
+    if (!fireAtNearestEnemy(state)) return [];
+    state.player.attackCooldownMs = attackIntervalMs;
   }
+
+  while (remainingDeltaMs >= state.player.attackCooldownMs) {
+    remainingDeltaMs -= state.player.attackCooldownMs;
+    if (!fireAtNearestEnemy(state)) {
+      state.player.attackCooldownMs = 0;
+      return [];
+    }
+    state.player.attackCooldownMs = attackIntervalMs;
+  }
+
+  state.player.attackCooldownMs -= remainingDeltaMs;
 
   return [];
 }
 
 function fireAtNearestEnemy(state: RunState): boolean {
   const target = findNearestEnemy(state.enemies, state.player.position, state.player.combat.attackRange);
-  if (target === undefined) {
-    state.player.attackCooldownMs = 0;
-    return false;
-  }
+  if (target === undefined) return false;
 
   state.projectiles.push(createPlayerProjectile(state, target));
-  state.player.attackCooldownMs += state.player.combat.attackIntervalMs;
   return true;
 }
 
@@ -57,6 +72,7 @@ function createPlayerProjectile(state: RunState, target: EnemyState): Projectile
     chainTargets: state.player.combat.chainTargets,
     chainDamageMultiplier: state.player.combat.chainDamageMultiplier,
     hitEnemyIds: [],
+    remainingLifetimeMs: PLAYER_PROJECTILE_LIFETIME_MS,
   };
 }
 
@@ -72,16 +88,17 @@ function movePlayerProjectiles(state: RunState, deltaMs: number): void {
     const start = { ...projectile.position };
     projectile.position.x += projectile.velocity.x * (deltaMs / 1_000);
     projectile.position.y += projectile.velocity.y * (deltaMs / 1_000);
+    projectile.remainingLifetimeMs -= deltaMs;
     const hitEnemies = findHitEnemies(state.enemies, projectile, start);
 
     if (hitEnemies.length === 0) {
-      activeProjectiles.push(projectile);
+      if (isProjectileActive(projectile)) activeProjectiles.push(projectile);
       continue;
     }
 
     let projectileConsumed = false;
     for (const hitEnemy of hitEnemies) {
-      if (hitEnemy.health <= 0) continue;
+      if (hitEnemy.health <= 0 || projectile.hitEnemyIds.includes(hitEnemy.id)) continue;
 
       hitEnemy.health = Math.max(0, hitEnemy.health - projectile.damage);
       projectile.hitEnemyIds.push(hitEnemy.id);
@@ -95,12 +112,22 @@ function movePlayerProjectiles(state: RunState, deltaMs: number): void {
       projectile.remainingPierces -= 1;
     }
 
-    if (!projectileConsumed) {
+    if (!projectileConsumed && isProjectileActive(projectile)) {
       activeProjectiles.push(projectile);
     }
   }
 
   state.projectiles = activeProjectiles;
+}
+
+function isProjectileActive(projectile: ProjectileState): boolean {
+  return (
+    projectile.remainingLifetimeMs > 0 &&
+    projectile.position.x >= 0 &&
+    projectile.position.x <= GAME_CONFIG.logicalWidth &&
+    projectile.position.y >= 0 &&
+    projectile.position.y <= GAME_CONFIG.logicalHeight
+  );
 }
 
 function findHitEnemies(
@@ -125,12 +152,19 @@ function applyChainDamage(
 ): void {
   let remainingTargets = projectile.chainTargets;
   const eligible = enemies
-    .filter((enemy) => enemy.health > 0 && enemy.id !== source.id && !projectile.hitEnemyIds.includes(enemy.id))
+    .filter(
+      (enemy) =>
+        enemy.health > 0 &&
+        enemy.id !== source.id &&
+        !projectile.hitEnemyIds.includes(enemy.id) &&
+        squaredDistance(enemy.position, source.position) <= CHAIN_RADIUS * CHAIN_RADIUS,
+    )
     .sort((left, right) => compareDistanceThenId(left, right, source.position));
 
   for (const enemy of eligible) {
     if (remainingTargets <= 0) break;
     enemy.health = Math.max(0, enemy.health - projectile.damage * projectile.chainDamageMultiplier);
+    projectile.hitEnemyIds.push(enemy.id);
     remainingTargets -= 1;
   }
 }
