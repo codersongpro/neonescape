@@ -140,6 +140,24 @@ describe("updateCombat", () => {
     expect(state.projectiles).toEqual([]);
   });
 
+  it("플레이어 투사체는 TTL 이후 이동 경로의 적을 맞히지 않는다", () => {
+    const state = createInitialRunState();
+    state.player.attackCooldownMs = 1_000;
+    state.enemies = [enemy("after-ttl", 150, 100, 20)];
+    state.projectiles = [
+      playerProjectile({
+        position: { x: 100, y: 100 },
+        velocity: { x: 1_000, y: 0 },
+        remainingLifetimeMs: 10,
+      }),
+    ];
+
+    updateCombat(state, 100);
+
+    expect(state.enemies[0].health).toBe(20);
+    expect(state.projectiles).toEqual([]);
+  });
+
   it("플레이어 투사체가 화면을 벗어나면 제거한다", () => {
     const state = createInitialRunState();
     state.projectiles = [
@@ -166,4 +184,17 @@ describe("updateCombat", () => {
     expect(paused).toEqual(pausedBefore);
     expect(zero).toEqual(zeroBefore);
   });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 10_001])(
+    "유효하지 않은 전투 delta %s는 전체 상태를 바꾸지 않는다",
+    (deltaMs) => {
+      const state = createInitialRunState();
+      state.projectiles = [playerProjectile()];
+      const before = structuredClone(state);
+
+      updateCombat(state, deltaMs);
+
+      expect(state).toEqual(before);
+    },
+  );
 });

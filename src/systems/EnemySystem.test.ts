@@ -3,6 +3,7 @@ import { createInitialRunState } from "../core/state";
 import type { EnemyState, ProjectileState } from "../core/types";
 import { ENEMY_DEFINITIONS } from "../data/enemies";
 import { updateEnemies } from "./EnemySystem";
+import { updatePlayer } from "./PlayerSystem";
 
 function enemy(type: EnemyState["type"], x: number, y: number): EnemyState {
   return { id: type, type, position: { x, y }, velocity: { x: 0, y: 0 }, health: 100 };
@@ -24,6 +25,15 @@ function enemyProjectile(overrides: Partial<ProjectileState> = {}): ProjectileSt
     remainingLifetimeMs: 1_000,
     ...overrides,
   };
+}
+
+function stepEnemies(state: ReturnType<typeof createInitialRunState>, totalMs: number): void {
+  let remainingMs = totalMs;
+  while (remainingMs > 0) {
+    const stepMs = Math.min(100, remainingMs);
+    updateEnemies(state, stepMs);
+    remainingMs -= stepMs;
+  }
 }
 
 describe("ENEMY_DEFINITIONS", () => {
@@ -58,7 +68,7 @@ describe("updateEnemies", () => {
     const state = createInitialRunState();
     state.enemies = [enemy("dasher", 200, 360)];
 
-    updateEnemies(state, 299);
+    stepEnemies(state, 299);
     expect(state.enemies[0].dashPhase).toBe("telegraph");
     expect(state.enemies[0].position.x).toBe(200);
 
@@ -67,19 +77,19 @@ describe("updateEnemies", () => {
     expect(state.enemies[0].dashDirection).toEqual({ x: 1, y: 0 });
 
     state.player.position = { x: 0, y: 360 };
-    updateEnemies(state, 200);
+    stepEnemies(state, 200);
     expect(state.enemies[0].position.x).toBeCloseTo(243.2);
     expect(state.enemies[0].dashPhase).toBe("recovering");
 
-    updateEnemies(state, 700);
+    stepEnemies(state, 700);
     expect(state.enemies[0].dashPhase).toBe("telegraph");
   });
 
-  it("돌진형은 큰 delta에서도 상태 경계를 나누어 이동한다", () => {
+  it("돌진형은 연속 고정 스텝에서 상태 경계를 나누어 이동한다", () => {
     const state = createInitialRunState();
     state.enemies = [enemy("dasher", 200, 360)];
 
-    updateEnemies(state, 1_000);
+    stepEnemies(state, 1_000);
 
     expect(state.enemies[0].position.x).toBeCloseTo(243.2);
     expect(state.enemies[0].dashPhase).toBe("recovering");
@@ -109,34 +119,47 @@ describe("updateEnemies", () => {
     expect(state.projectiles).toEqual([]);
   });
 
-  it("원거리형은 큰 delta의 모든 발사 주기를 처리한다", () => {
+  it("원거리형은 연속 고정 스텝에서 발사 주기와 투사체 시간을 진행한다", () => {
     const state = createInitialRunState();
     state.enemies = [enemy("shooter", 840, 360)];
 
-    updateEnemies(state, 1_800);
+    updateEnemies(state, 100);
+    expect(state.projectiles[0].position.x).toBeCloseTo(840);
+    expect(state.projectiles[0].remainingLifetimeMs).toBe(3_000);
 
-    expect(state.projectiles).toHaveLength(3);
+    updateEnemies(state, 100);
+    expect(state.projectiles[0].position.x).toBeCloseTo(798);
+    expect(state.projectiles[0].remainingLifetimeMs).toBe(2_900);
+
+    stepEnemies(state, 1_600);
+
     expect(state.nextProjectileId).toBe(3);
   });
 
-  it("정예형은 큰 delta의 모든 충격파 주기를 처리한다", () => {
+  it("정예형은 플레이어 업데이트와 교대하는 고정 스텝에서 무적시간을 진행한다", () => {
     const state = createInitialRunState();
     state.enemies = [enemy("elite", 700, 360)];
-    state.player.shieldMaxCharges = 3;
-    state.player.shieldCharges = 3;
-    state.player.combat.shieldRechargeDurationMs = 20_000;
 
-    updateEnemies(state, 2_400);
+    for (let index = 0; index < 24; index += 1) {
+      updatePlayer(
+        state,
+        { move: { x: 0, y: 0 }, dashPressed: false, pausePressed: false, upgradeChoice: null },
+        100,
+      );
+      updateEnemies(state, 100);
+    }
 
-    expect(state.player.shieldCharges).toBe(0);
+    expect(state.player.health).toBe(52);
+    expect(state.player.invulnerabilityMs).toBe(600);
     expect(state.enemies[0].attackCooldownMs).toBe(1_200);
   });
 
   it("큰 delta에서도 적 투사체 이동 선분으로 플레이어 충돌을 판정한다", () => {
     const state = createInitialRunState();
+    state.player.position = { x: 450, y: 360 };
     state.projectiles = [enemyProjectile()];
 
-    updateEnemies(state, 300);
+    updateEnemies(state, 100);
 
     expect(state.player.health).toBe(90);
     expect(state.projectiles).toEqual([]);
@@ -153,6 +176,17 @@ describe("updateEnemies", () => {
     expect(state.projectiles).toEqual([]);
   });
 
+  it("적 투사체는 TTL 이후 이동 경로의 플레이어를 맞히지 않는다", () => {
+    const state = createInitialRunState();
+    state.player.position = { x: 450, y: 360 };
+    state.projectiles = [enemyProjectile({ remainingLifetimeMs: 10 })];
+
+    updateEnemies(state, 100);
+
+    expect(state.player.health).toBe(100);
+    expect(state.projectiles).toEqual([]);
+  });
+
   it("does not mutate non-running or non-positive-delta simulations", () => {
     const state = createInitialRunState();
     state.enemies = [enemy("chaser", 200, 360)];
@@ -163,4 +197,17 @@ describe("updateEnemies", () => {
 
     expect(state).toEqual(before);
   });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 101])(
+    "유효하지 않은 적 delta %s는 전체 상태를 바꾸지 않는다",
+    (deltaMs) => {
+      const state = createInitialRunState();
+      state.enemies = [enemy("chaser", 200, 360)];
+      const before = structuredClone(state);
+
+      updateEnemies(state, deltaMs);
+
+      expect(state).toEqual(before);
+    },
+  );
 });

@@ -4,13 +4,21 @@ import type { ActionState, RunState, SessionEvent, Vec2 } from "../core/types";
 const ARENA_PADDING = 24;
 const DASH_SPEED = 880;
 const DEFAULT_SHIELD_RECHARGE_MS = 20_000;
+export const MAX_PLAYER_DELTA_MS = 60_000;
 
 export function updatePlayer(
   state: RunState,
   actions: ActionState,
   deltaMs: number,
 ): SessionEvent[] {
-  if (state.status !== "running" || deltaMs <= 0) return [];
+  if (
+    state.status !== "running" ||
+    !Number.isFinite(deltaMs) ||
+    deltaMs <= 0 ||
+    deltaMs > MAX_PLAYER_DELTA_MS
+  ) {
+    return [];
+  }
 
   const player = state.player;
   const move = normalize(actions.move);

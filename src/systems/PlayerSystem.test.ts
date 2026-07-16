@@ -87,6 +87,18 @@ describe("updatePlayer", () => {
     expect(paused).toEqual(pausedBefore);
     expect(zero).toEqual(zeroBefore);
   });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 60_001])(
+    "유효하지 않은 플레이어 delta %s는 전체 상태를 바꾸지 않는다",
+    (deltaMs) => {
+      const state = createInitialRunState();
+      const before = structuredClone(state);
+
+      updatePlayer(state, actions(1, 0, true), deltaMs);
+
+      expect(state).toEqual(before);
+    },
+  );
 });
 
 describe("applyPlayerDamage", () => {

@@ -4,6 +4,7 @@ import { ENEMY_DEFINITIONS } from "../data/enemies";
 
 const ARENA_PADDING = 24;
 const MAX_ENEMIES = 80;
+export const MAX_SPAWN_DELTA_MS = 10_000;
 
 export interface SpawnProfile {
   allowedTypes: EnemyType[];
@@ -27,6 +28,9 @@ export function getSpawnProfile(elapsedMs: number): SpawnProfile {
   return { allowedTypes: ["chaser", "dasher", "shooter", "elite"], spawnsPerSecond: 5, escapePressure: true };
 }
 
+/**
+ * @deprecated 테스트와 즉시 배치에만 사용합니다. 게임 루프는 `updateEnemySpawning`만 호출해야 합니다.
+ */
 export function spawnEnemies(state: RunState, profile: SpawnProfile, random: RandomSource): void {
   if (state.status !== "running") return;
   spawnEnemyCount(state, profile, Math.floor(profile.spawnsPerSecond), random);
@@ -38,7 +42,15 @@ export function updateEnemySpawning(
   deltaMs: number,
   random: RandomSource,
 ): void {
-  if (state.status !== "running" || deltaMs <= 0 || profile.spawnsPerSecond <= 0) return;
+  if (
+    state.status !== "running" ||
+    !Number.isFinite(deltaMs) ||
+    deltaMs <= 0 ||
+    deltaMs > MAX_SPAWN_DELTA_MS ||
+    profile.spawnsPerSecond <= 0
+  ) {
+    return;
+  }
 
   const spawnIntervalMs = 1_000 / profile.spawnsPerSecond;
   state.spawnAccumulatorMs += deltaMs;

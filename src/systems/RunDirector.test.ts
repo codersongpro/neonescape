@@ -106,9 +106,25 @@ describe("updateEnemySpawning", () => {
     expect(updateEnemySpawning).toBeTypeOf("function");
     if (updateEnemySpawning === undefined) return;
 
-    updateEnemySpawning(state, profile, 20_000, { next: () => 0 });
+    updateEnemySpawning(state, profile, 10_000, { next: () => 0 });
+    updateEnemySpawning(state, profile, 10_000, { next: () => 0 });
 
     expect(state.enemies).toHaveLength(80);
     expect(state.spawnAccumulatorMs).toBeCloseTo(0);
   });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 10_001])(
+    "유효하지 않은 스폰 delta %s는 전체 상태를 바꾸지 않는다",
+    (deltaMs) => {
+      const state = createInitialRunState();
+      const updateEnemySpawning = getUpdateEnemySpawning();
+      const before = structuredClone(state);
+
+      expect(updateEnemySpawning).toBeTypeOf("function");
+      if (updateEnemySpawning === undefined) return;
+      updateEnemySpawning(state, getSpawnProfile(210_000), deltaMs, { next: () => 0 });
+
+      expect(state).toEqual(before);
+    },
+  );
 });

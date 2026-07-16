@@ -5,9 +5,17 @@ const PLAYER_PROJECTILE_SPEED = 720;
 const PLAYER_PROJECTILE_LIFETIME_MS = 2_000;
 const ENEMY_HIT_RADIUS = 18;
 export const CHAIN_RADIUS = 140;
+export const MAX_COMBAT_DELTA_MS = 10_000;
 
 export function updateCombat(state: RunState, deltaMs: number): SessionEvent[] {
-  if (state.status !== "running" || deltaMs <= 0) return [];
+  if (
+    state.status !== "running" ||
+    !Number.isFinite(deltaMs) ||
+    deltaMs <= 0 ||
+    deltaMs > MAX_COMBAT_DELTA_MS
+  ) {
+    return [];
+  }
 
   movePlayerProjectiles(state, deltaMs);
   const attackIntervalMs = state.player.combat.attackIntervalMs;
@@ -86,8 +94,9 @@ function movePlayerProjectiles(state: RunState, deltaMs: number): void {
     }
 
     const start = { ...projectile.position };
-    projectile.position.x += projectile.velocity.x * (deltaMs / 1_000);
-    projectile.position.y += projectile.velocity.y * (deltaMs / 1_000);
+    const activeDeltaMs = Math.min(deltaMs, Math.max(0, projectile.remainingLifetimeMs));
+    projectile.position.x += projectile.velocity.x * (activeDeltaMs / 1_000);
+    projectile.position.y += projectile.velocity.y * (activeDeltaMs / 1_000);
     projectile.remainingLifetimeMs -= deltaMs;
     const hitEnemies = findHitEnemies(state.enemies, projectile, start);
 

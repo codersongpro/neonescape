@@ -16,9 +16,17 @@ const ELITE_ATTACK_INTERVAL_MS = 1_200;
 const ENEMY_PROJECTILE_SPEED = 420;
 const ENEMY_PROJECTILE_LIFETIME_MS = 3_000;
 const ENEMY_PROJECTILE_HIT_RANGE = 18;
+export const MAX_ENEMY_STEP_MS = 100;
 
 export function updateEnemies(state: RunState, deltaMs: number): SessionEvent[] {
-  if (state.status !== "running" || deltaMs <= 0) return [];
+  if (
+    state.status !== "running" ||
+    !Number.isFinite(deltaMs) ||
+    deltaMs <= 0 ||
+    deltaMs > MAX_ENEMY_STEP_MS
+  ) {
+    return [];
+  }
 
   const events = moveEnemyProjectiles(state, deltaMs);
 
@@ -176,8 +184,9 @@ function moveEnemyProjectiles(state: RunState, deltaMs: number): SessionEvent[] 
     }
 
     const start = { ...projectile.position };
-    projectile.position.x += projectile.velocity.x * (deltaMs / 1_000);
-    projectile.position.y += projectile.velocity.y * (deltaMs / 1_000);
+    const activeDeltaMs = Math.min(deltaMs, Math.max(0, projectile.remainingLifetimeMs));
+    projectile.position.x += projectile.velocity.x * (activeDeltaMs / 1_000);
+    projectile.position.y += projectile.velocity.y * (activeDeltaMs / 1_000);
     projectile.remainingLifetimeMs -= deltaMs;
     if (
       distanceToSegmentSquared(state.player.position, start, projectile.position) <=
