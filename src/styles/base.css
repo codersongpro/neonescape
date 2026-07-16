@@ -1,0 +1,28 @@
+:root {
+  background: #05050a;
+  color: #f5f7ff;
+  font-family: Arial, sans-serif;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+#app {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+}
+
+canvas {
+  display: block;
+}
