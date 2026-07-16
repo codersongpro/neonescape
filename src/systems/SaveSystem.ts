@@ -1,3 +1,4 @@
+import { GAME_CONFIG } from "../core/config";
 import type { SaveWarningEvent, UpgradeId } from "../core/types";
 
 export const SAVE_KEY = "neon-escape.save.v1";
@@ -32,6 +33,15 @@ export interface SaveData {
   settings: SaveSettings;
 }
 
+export interface DeepReadonlySaveData {
+  readonly schemaVersion: number;
+  readonly researchData: number;
+  readonly unlockedUpgradeIds: readonly UpgradeId[];
+  readonly bestSurvivalMs: number;
+  readonly bestDefeatedEnemies: number;
+  readonly settings: Readonly<SaveSettings>;
+}
+
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -59,9 +69,9 @@ const DEFAULT_SAVE_TEMPLATE: SaveData = {
   settings: { volume: 0.7, muted: false, screenShake: true },
 };
 
-export const DEFAULT_SAVE: Readonly<SaveData> = Object.freeze({
+export const DEFAULT_SAVE: DeepReadonlySaveData = Object.freeze({
   ...DEFAULT_SAVE_TEMPLATE,
-  unlockedUpgradeIds: Object.freeze([...DEFAULT_SAVE_TEMPLATE.unlockedUpgradeIds]) as UpgradeId[],
+  unlockedUpgradeIds: Object.freeze([...DEFAULT_SAVE_TEMPLATE.unlockedUpgradeIds]),
   settings: Object.freeze({ ...DEFAULT_SAVE_TEMPLATE.settings }),
 });
 
@@ -107,10 +117,17 @@ function normalizeSave(value: unknown): SaveData {
 
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
-    researchData: getNonNegativeNumber(value.researchData, defaults.researchData),
+    researchData: getNonNegativeSafeInteger(value.researchData, defaults.researchData),
     unlockedUpgradeIds: normalizeUpgradeIds(value.unlockedUpgradeIds),
-    bestSurvivalMs: getNonNegativeNumber(value.bestSurvivalMs, defaults.bestSurvivalMs),
-    bestDefeatedEnemies: getNonNegativeNumber(value.bestDefeatedEnemies, defaults.bestDefeatedEnemies),
+    bestSurvivalMs: getBoundedSafeInteger(
+      value.bestSurvivalMs,
+      defaults.bestSurvivalMs,
+      GAME_CONFIG.runDurationMs,
+    ),
+    bestDefeatedEnemies: getNonNegativeSafeInteger(
+      value.bestDefeatedEnemies,
+      defaults.bestDefeatedEnemies,
+    ),
     settings: {
       volume: getVolume(settings.volume, defaults.settings.volume),
       muted: typeof settings.muted === "boolean" ? settings.muted : defaults.settings.muted,
@@ -145,8 +162,17 @@ function normalizeUpgradeIds(value: unknown): UpgradeId[] {
   return [...ids];
 }
 
-function getNonNegativeNumber(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback;
+function getNonNegativeSafeInteger(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
+function getBoundedSafeInteger(value: unknown, fallback: number, maximum: number): number {
+  return typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= maximum
+    ? value
+    : fallback;
 }
 
 function getVolume(value: unknown, fallback: number): number {

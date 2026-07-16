@@ -72,6 +72,34 @@ describe("updateExtraction", () => {
     expect(state.status).toBe("running");
   });
 
+  it("탈출구 중심에서 정확히 반경 56인 위치도 내부로 포함한다", () => {
+    const state = createInitialRunState();
+    state.elapsedMs = 215_000;
+    state.extraction.isOpen = true;
+    state.extraction.dwellMs = 999;
+    state.player.position = {
+      x: state.extraction.position.x + 56,
+      y: state.extraction.position.y,
+    };
+
+    const events = updateExtraction(state, 1);
+
+    expect(state.status).toBe("won");
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe("run-ended");
+  });
+
+  it("탈출구가 열린 호출에서 승리하면 개방 이벤트를 종료 이벤트보다 먼저 반환한다", () => {
+    const state = createInitialRunState();
+    state.elapsedMs = 210_000;
+    state.player.position = { ...state.extraction.position };
+
+    const events = updateExtraction(state, 1_000);
+
+    expect(events.map((event) => event.type)).toEqual(["extraction-opened", "run-ended"]);
+    expect(state.status).toBe("won");
+  });
+
   it("승리 시간이 마감 전이면 큰 delta가 마감을 지나도 승리를 유지한다", () => {
     const state = createInitialRunState();
     state.elapsedMs = 239_000;
@@ -82,12 +110,37 @@ describe("updateExtraction", () => {
     const events = updateExtraction(state, 2_000);
 
     expect(state.status).toBe("won");
+    expect(state.elapsedMs).toBe(239_001);
     expect(events).toEqual([
       {
         type: "run-ended",
         result: {
           status: "won",
           elapsedMs: 239_001,
+          defeatedEnemies: 0,
+          researchData: 0,
+        },
+      },
+    ]);
+  });
+
+  it("240000ms에 체류가 완성되면 승리가 아니라 패배한다", () => {
+    const state = createInitialRunState();
+    state.elapsedMs = 239_999;
+    state.extraction.isOpen = true;
+    state.extraction.dwellMs = 999;
+    state.player.position = { ...state.extraction.position };
+
+    const events = updateExtraction(state, 1);
+
+    expect(state.status).toBe("lost");
+    expect(state.elapsedMs).toBe(240_000);
+    expect(events).toEqual([
+      {
+        type: "run-ended",
+        result: {
+          status: "lost",
+          elapsedMs: 240_000,
           defeatedEnemies: 0,
           researchData: 0,
         },
@@ -106,6 +159,7 @@ describe("updateExtraction", () => {
     const secondEvents = updateExtraction(state, 1);
 
     expect(state.status).toBe("lost");
+    expect(state.elapsedMs).toBe(240_000);
     expect(firstEvents).toEqual([
       {
         type: "run-ended",
@@ -133,6 +187,16 @@ describe("updateExtraction", () => {
     expect(won).toEqual(wonBefore);
     expect(invalid).toEqual(invalidBefore);
   });
+
+  it("이미 패배한 판은 이벤트와 상태를 다시 변경하지 않는다", () => {
+    const state = createInitialRunState();
+    state.status = "lost";
+    state.elapsedMs = 240_000;
+    const before = structuredClone(state);
+
+    expect(updateExtraction(state, 16.67)).toEqual([]);
+    expect(state).toEqual(before);
+  });
 });
 
 describe("calculateResearchReward", () => {
@@ -140,30 +204,65 @@ describe("calculateResearchReward", () => {
     status: "won",
     elapsedMs: 215_000,
     defeatedEnemies: 0,
-    researchData: 0,
+    researchData: 19,
   };
 
-  it("패배는 원시 연구 데이터의 절반을 버림 처리한다", () => {
-    const state = createInitialRunState();
-    state.researchData = 19;
-
-    expect(calculateResearchReward(state, { ...wonResult, status: "lost" })).toBe(9);
+  it("패배는 종료 결과 연구 데이터의 절반을 버림 처리한다", () => {
+    expect(calculateResearchReward({ ...wonResult, status: "lost" })).toBe(9);
   });
 
-  it("승리는 원시 연구 데이터에 탈출 보너스를 더한 뒤 버림 처리한다", () => {
-    const state = createInitialRunState();
-    state.researchData = 19;
-
-    expect(calculateResearchReward(state, wonResult)).toBe(20);
+  it("승리는 종료 결과 연구 데이터에 탈출 보너스를 더한 뒤 버림 처리한다", () => {
+    expect(calculateResearchReward(wonResult)).toBe(20);
   });
 
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
-    "원시 연구 데이터 %s는 안전하게 0으로 처리한다",
+  it("run-ended 이벤트 스냅샷만으로 상태 변경과 무관하게 보상을 계산한다", () => {
+    const state = createInitialRunState();
+    state.researchData = 19;
+    state.elapsedMs = 215_000;
+    state.extraction.isOpen = true;
+    state.extraction.dwellMs = 999;
+    state.player.position = { ...state.extraction.position };
+
+    const event = updateExtraction(state, 1).find((current) => current.type === "run-ended");
+    expect(event?.type).toBe("run-ended");
+    if (!event || event.type !== "run-ended") throw new Error("판 종료 이벤트가 필요합니다.");
+
+    state.researchData = 999;
+
+    expect(calculateResearchReward(event.result)).toBe(20);
+  });
+
+  it.each([
+    19.5,
+    -1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.MAX_SAFE_INTEGER + 1,
+    Number.MAX_VALUE,
+  ])(
+    "종료 결과 연구 데이터 %s는 안전하지 않으면 0으로 처리한다",
     (researchData) => {
-      const state = createInitialRunState();
-      state.researchData = researchData;
-
-      expect(calculateResearchReward(state, wonResult)).toBe(0);
+      expect(calculateResearchReward({ ...wonResult, researchData })).toBe(0);
     },
   );
+
+  it("MAX_SAFE_INTEGER 연구 데이터는 패배 보상 계산에서 허용한다", () => {
+    expect(
+      calculateResearchReward({
+        ...wonResult,
+        status: "lost",
+        researchData: Number.MAX_SAFE_INTEGER,
+      }),
+    ).toBe(Math.floor(Number.MAX_SAFE_INTEGER * 0.5));
+  });
+
+  it("보너스 적용 결과가 안전 정수를 넘으면 0으로 처리한다", () => {
+    expect(
+      calculateResearchReward({
+        ...wonResult,
+        elapsedMs: 235_000,
+        researchData: Number.MAX_SAFE_INTEGER,
+      }),
+    ).toBe(0);
+  });
 });

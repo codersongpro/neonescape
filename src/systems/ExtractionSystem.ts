@@ -62,14 +62,14 @@ export function updateExtraction(state: RunState, deltaMs: number): SessionEvent
   return events;
 }
 
-export function calculateResearchReward(state: RunState, result: RunResult): number {
-  const rawResearchData = Number.isFinite(state.researchData) && state.researchData >= 0
-    ? state.researchData
+export function calculateResearchReward(result: RunResult): number {
+  const rawResearchData = Number.isSafeInteger(result.researchData) && result.researchData >= 0
+    ? result.researchData
     : 0;
   const multiplier = result.status === "won" ? 1 + getExtractionBonus(result.elapsedMs) : 0.5;
   const reward = Math.floor(rawResearchData * multiplier);
 
-  return Number.isFinite(reward) && reward >= 0 ? reward : 0;
+  return Number.isSafeInteger(reward) && reward >= 0 ? reward : 0;
 }
 
 function isInsideExtraction(state: RunState): boolean {
@@ -80,6 +80,7 @@ function isInsideExtraction(state: RunState): boolean {
 
 function endRun(state: RunState, status: "won" | "lost", elapsedMs: number): SessionEvent {
   state.status = status;
+  state.elapsedMs = elapsedMs;
 
   return {
     type: "run-ended",
