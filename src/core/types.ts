@@ -72,6 +72,8 @@ export interface EnemyState {
   velocity: Vec2;
   health: number;
   type: EnemyType;
+  attackCooldownMs?: number;
+  dashCooldownMs?: number;
 }
 
 export type ProjectileType = "player" | "enemy";
@@ -82,6 +84,12 @@ export interface ProjectileState {
   velocity: Vec2;
   health: number;
   type: ProjectileType;
+  damage: number;
+  targetId: string | null;
+  remainingPierces: number;
+  chainTargets: number;
+  chainDamageMultiplier: number;
+  hitEnemyIds: string[];
 }
 
 export interface PickupState {
@@ -99,6 +107,9 @@ export interface ExtractionState {
 
 export interface RunState {
   elapsedMs: number;
+  nextEnemyId: number;
+  nextProjectileId: number;
+  nextPickupId: number;
   status: "running" | "choosing-upgrade" | "paused" | "won" | "lost";
   player: PlayerState;
   enemies: EnemyState[];

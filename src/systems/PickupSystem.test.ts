@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { createInitialRunState } from "../core/state";
+import type { EnemyState, PickupState } from "../core/types";
+import { updatePickups } from "./PickupSystem";
+
+function defeatedEnemy(id: string, type: EnemyState["type"], x: number, y: number): EnemyState {
+  return { id, type, position: { x, y }, velocity: { x: 0, y: 0 }, health: 0 };
+}
+
+function pickup(id: string, x: number, y: number, experienceValue = 1): PickupState {
+  return { id, position: { x, y }, experienceValue, collected: false };
+}
+
+describe("updatePickups", () => {
+  it("creates one energy fragment per defeated enemy and accumulates definition research values", () => {
+    const state = createInitialRunState();
+    state.enemies = [
+      defeatedEnemy("normal", "chaser", 200, 200),
+      defeatedEnemy("elite", "elite", 300, 300),
+    ];
+
+    updatePickups(state);
+
+    expect(state.enemies).toEqual([]);
+    expect(state.pickups.map((current) => current.experienceValue)).toEqual([1, 5]);
+    expect(state.researchData).toBe(6);
+    expect(state.defeatedEnemies).toBe(2);
+
+    updatePickups(state);
+    expect(state.researchData).toBe(6);
+    expect(state.defeatedEnemies).toBe(2);
+  });
+
+  it("collects an in-range fragment once and delegates experience gain", () => {
+    const state = createInitialRunState();
+    state.pickups = [pickup("near", 650, 360)];
+
+    updatePickups(state);
+
+    expect(state.pickups).toEqual([]);
+    expect(state.player.experience).toBe(1);
+  });
+
+  it("does not collect the same pickup id twice in one update", () => {
+    const state = createInitialRunState();
+    state.pickups = [pickup("duplicate", 650, 360), pickup("duplicate", 650, 360)];
+
+    updatePickups(state);
+
+    expect(state.player.experience).toBe(1);
+  });
+
+  it("uses the upgraded pickup radius", () => {
+    const state = createInitialRunState();
+    state.pickups = [pickup("far", 705, 360)];
+
+    updatePickups(state);
+    expect(state.pickups).toHaveLength(1);
+
+    state.player.combat.pickupRadius *= 1.3;
+    updatePickups(state);
+    expect(state.pickups).toEqual([]);
+  });
+
+  it("does not mutate a non-running state", () => {
+    const state = createInitialRunState();
+    state.status = "paused";
+    state.pickups = [pickup("near", 650, 360)];
+    const before = structuredClone(state);
+
+    updatePickups(state);
+
+    expect(state).toEqual(before);
+  });
+});
