@@ -2,22 +2,30 @@ import type { ActionState, InputSnapshot, Vec2 } from "../core/types";
 import type { InputSource } from "./InputRouter";
 import { normalizeInputVector } from "./inputMath";
 
-const movementCodes = new Set([
-  "KeyW",
-  "KeyA",
-  "KeyS",
-  "KeyD",
-  "ArrowUp",
-  "ArrowLeft",
-  "ArrowDown",
-  "ArrowRight",
-]);
+type KeyBinding =
+  | { action: "move"; direction: Vec2 }
+  | { action: "dash" }
+  | { action: "pause" }
+  | { action: "upgrade"; choice: 0 | 1 | 2 };
 
-function getUpgradeChoice(code: string): 0 | 1 | 2 | null {
-  if (code === "Digit1") return 0;
-  if (code === "Digit2") return 1;
-  if (code === "Digit3") return 2;
-  return null;
+const KEY_BINDINGS = {
+  KeyW: { action: "move", direction: { x: 0, y: -1 } },
+  ArrowUp: { action: "move", direction: { x: 0, y: -1 } },
+  KeyA: { action: "move", direction: { x: -1, y: 0 } },
+  ArrowLeft: { action: "move", direction: { x: -1, y: 0 } },
+  KeyS: { action: "move", direction: { x: 0, y: 1 } },
+  ArrowDown: { action: "move", direction: { x: 0, y: 1 } },
+  KeyD: { action: "move", direction: { x: 1, y: 0 } },
+  ArrowRight: { action: "move", direction: { x: 1, y: 0 } },
+  Space: { action: "dash" },
+  Escape: { action: "pause" },
+  Digit1: { action: "upgrade", choice: 0 },
+  Digit2: { action: "upgrade", choice: 1 },
+  Digit3: { action: "upgrade", choice: 2 },
+} as const satisfies Record<string, KeyBinding>;
+
+function getKeyBinding(code: string): KeyBinding | undefined {
+  return (KEY_BINDINGS as Record<string, KeyBinding>)[code];
 }
 
 export class KeyboardInput implements InputSource {
@@ -54,49 +62,59 @@ export class KeyboardInput implements InputSource {
 
   private readonly handleKeyDown = (event: Event): void => {
     const keyboardEvent = event as KeyboardEvent;
+    const binding = getKeyBinding(keyboardEvent.code);
 
-    if (!this.isHandledCode(keyboardEvent.code)) {
+    if (binding === undefined) {
       return;
     }
 
     this.lastActiveAt = performance.now();
-    this.pressedKeys.add(keyboardEvent.code);
+
+    if (binding.action === "move") {
+      this.pressedKeys.add(keyboardEvent.code);
+      return;
+    }
 
     if (keyboardEvent.repeat) {
       return;
     }
 
-    if (keyboardEvent.code === "Space") this.dashPressed = true;
-    if (keyboardEvent.code === "Escape") this.pausePressed = true;
-
-    const upgradeChoice = getUpgradeChoice(keyboardEvent.code);
-    if (upgradeChoice !== null) this.upgradeChoice = upgradeChoice;
+    if (binding.action === "dash") this.dashPressed = true;
+    if (binding.action === "pause") this.pausePressed = true;
+    if (binding.action === "upgrade") this.upgradeChoice = binding.choice;
   };
 
   private readonly handleKeyUp = (event: Event): void => {
     const keyboardEvent = event as KeyboardEvent;
+    const binding = getKeyBinding(keyboardEvent.code);
 
-    if (!this.isHandledCode(keyboardEvent.code)) {
+    if (binding === undefined) {
       return;
     }
 
     this.lastActiveAt = performance.now();
-    this.pressedKeys.delete(keyboardEvent.code);
+    if (binding.action === "move") this.pressedKeys.delete(keyboardEvent.code);
   };
 
   private getMoveVector(): Vec2 {
-    const x = Number(this.pressedKeys.has("KeyD") || this.pressedKeys.has("ArrowRight"))
-      - Number(this.pressedKeys.has("KeyA") || this.pressedKeys.has("ArrowLeft"));
-    const y = Number(this.pressedKeys.has("KeyS") || this.pressedKeys.has("ArrowDown"))
-      - Number(this.pressedKeys.has("KeyW") || this.pressedKeys.has("ArrowUp"));
+    let leftPressed = false;
+    let rightPressed = false;
+    let upPressed = false;
+    let downPressed = false;
+
+    for (const code of this.pressedKeys) {
+      const binding = getKeyBinding(code);
+      if (binding?.action !== "move") continue;
+
+      if (binding.direction.x < 0) leftPressed = true;
+      if (binding.direction.x > 0) rightPressed = true;
+      if (binding.direction.y < 0) upPressed = true;
+      if (binding.direction.y > 0) downPressed = true;
+    }
+
+    const x = Number(rightPressed) - Number(leftPressed);
+    const y = Number(downPressed) - Number(upPressed);
 
     return normalizeInputVector({ x, y });
-  }
-
-  private isHandledCode(code: string): boolean {
-    return movementCodes.has(code)
-      || code === "Space"
-      || code === "Escape"
-      || getUpgradeChoice(code) !== null;
   }
 }

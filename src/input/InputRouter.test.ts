@@ -18,6 +18,25 @@ function createInputSource(snapshot: InputSnapshot): InputSource {
   };
 }
 
+function createOneShotInputSource(snapshot: InputSnapshot): InputSource {
+  let nextActions = snapshot.actions;
+
+  return {
+    read: () => {
+      const actions = nextActions;
+      nextActions = {
+        ...nextActions,
+        dashPressed: false,
+        pausePressed: false,
+        upgradeChoice: null,
+      };
+
+      return { actions, lastActiveAt: snapshot.lastActiveAt };
+    },
+    destroy: () => undefined,
+  };
+}
+
 function dispatchKey(target: EventTarget, type: "keydown" | "keyup", code: string): void {
   const event = new Event(type) as Event & { code: string; repeat: boolean };
   event.code = code;
@@ -39,6 +58,69 @@ describe("InputRouter", () => {
     const router = new InputRouter(keyboard, touch);
 
     expect(router.read()).toEqual({ ...idleActions, move: { x: 0, y: 1 } });
+  });
+
+  it("uses touch movement when the more recent keyboard source is stationary", () => {
+    const keyboard = createInputSource({
+      actions: idleActions,
+      lastActiveAt: 30,
+    });
+    const touch = createInputSource({
+      actions: { ...idleActions, move: { x: 0.75, y: 0 } },
+      lastActiveAt: 10,
+    });
+
+    const router = new InputRouter(keyboard, touch);
+
+    expect(router.read().move).toEqual({ x: 0.75, y: 0 });
+  });
+
+  it("forwards one-shot actions from the non-selected source exactly once", () => {
+    const keyboard = createOneShotInputSource({
+      actions: { ...idleActions, move: { x: -1, y: 0 } },
+      lastActiveAt: 20,
+    });
+    const touch = createOneShotInputSource({
+      actions: {
+        move: { x: 0, y: 1 },
+        dashPressed: true,
+        pausePressed: true,
+        upgradeChoice: 2,
+      },
+      lastActiveAt: 10,
+    });
+
+    const router = new InputRouter(keyboard, touch);
+
+    expect([router.read(), router.read()]).toEqual([
+      {
+        move: { x: -1, y: 0 },
+        dashPressed: true,
+        pausePressed: true,
+        upgradeChoice: 2,
+      },
+      {
+        move: { x: -1, y: 0 },
+        dashPressed: false,
+        pausePressed: false,
+        upgradeChoice: null,
+      },
+    ]);
+  });
+
+  it("uses the newer upgrade choice when both sources choose different upgrades", () => {
+    const keyboard = createInputSource({
+      actions: { ...idleActions, upgradeChoice: 0 },
+      lastActiveAt: 40,
+    });
+    const touch = createInputSource({
+      actions: { ...idleActions, upgradeChoice: 2 },
+      lastActiveAt: 50,
+    });
+
+    const router = new InputRouter(keyboard, touch);
+
+    expect(router.read().upgradeChoice).toBe(2);
   });
 
   it("maps keyboard movement and consumes keyboard one-shot actions after one read", () => {
