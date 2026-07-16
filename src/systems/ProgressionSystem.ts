@@ -43,6 +43,8 @@ export function buildUpgradeChoices(
 }
 
 export function applyUpgrade(state: RunState, id: UpgradeId): void {
+  if (state.status !== "choosing-upgrade") return;
+
   const definition = UPGRADE_DEFINITIONS[id];
 
   if (

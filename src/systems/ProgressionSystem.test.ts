@@ -18,6 +18,7 @@ describe("ProgressionSystem", () => {
     "shield-generator",
     "bio-repair",
   ];
+  const nonChoosingStatuses = ["paused", "won", "lost", "running"] as const;
 
   it("필요 경험치를 넘기면 초과분을 보존하고 강화 선택 상태로 전환한다", () => {
     const state = createInitialRunState();
@@ -72,6 +73,7 @@ describe("ProgressionSystem", () => {
   it("생체 복구를 선택할 때마다 체력을 15 회복하지만 중첩하지 않는다", () => {
     const state = createInitialRunState();
     state.player.health = 92;
+    state.status = "choosing-upgrade";
 
     applyUpgrade(state, "bio-repair");
 
@@ -98,6 +100,19 @@ describe("ProgressionSystem", () => {
     expect(state.status).toBe("choosing-upgrade");
     expect(state.player.upgradeStacks.overcharge).toBe(5);
   });
+
+  it.each(nonChoosingStatuses)(
+    "%s 상태에서는 강화 적용과 상태 전환을 무시한다",
+    (status) => {
+      const state = createInitialRunState();
+      state.status = status;
+      const before = structuredClone(state);
+
+      applyUpgrade(state, "overcharge");
+
+      expect(state).toEqual(before);
+    },
+  );
 
   it("실드 충전 수와 최대 충전 수를 0으로 초기화한다", () => {
     const state = createInitialRunState();
@@ -132,13 +147,10 @@ describe("ProgressionSystem", () => {
   it("여덟 강화의 전투 능력치를 설계 수치로 반영한다", () => {
     const state = createInitialRunState();
 
-    applyUpgrade(state, "overcharge");
-    applyUpgrade(state, "rapid-fire");
-    applyUpgrade(state, "chain-lightning");
-    applyUpgrade(state, "piercing-core");
-    applyUpgrade(state, "dash-drive");
-    applyUpgrade(state, "pickup-field");
-    applyUpgrade(state, "shield-generator");
+    for (const id of upgradeIds.filter((id) => id !== "bio-repair")) {
+      state.status = "choosing-upgrade";
+      applyUpgrade(state, id);
+    }
 
     expect(state.player.combat.attackDamage).toBe(12);
     expect(state.player.combat.attackIntervalMs).toBe(572);
