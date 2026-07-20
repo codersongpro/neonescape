@@ -97,6 +97,32 @@ describe("GameSession", () => {
     expect(session.getState().upgradeChoices).toEqual([]);
   });
 
+  it("강화 선택 입력은 고정 틱 진행 전에 처리한다", () => {
+    const session = new GameSession(createSaveData(), { next: () => 0 });
+    const state = getMutableState(session);
+    state.status = "choosing-upgrade";
+    state.elapsedMs = 15;
+    state.upgradeChoices = ["dash-drive"];
+
+    const events = session.step(FIXED_STEP_MS, { ...NO_ACTIONS, upgradeChoice: 0 });
+
+    expect(events).toEqual([{ type: "upgrade-applied", upgradeId: "dash-drive" }]);
+    expect(session.getState().status).toBe("running");
+    expect(session.getState().elapsedMs).toBe(15);
+  });
+
+  it.each([null, 1] as const)("잘못된 강화 선택 입력 %s은 상태를 유지한다", (upgradeChoice) => {
+    const session = new GameSession(createSaveData(), { next: () => 0 });
+    const state = getMutableState(session);
+    state.status = "choosing-upgrade";
+    state.elapsedMs = 15;
+    state.upgradeChoices = ["dash-drive"];
+    const before = structuredClone(session.getState());
+
+    expect(session.step(FIXED_STEP_MS, { ...NO_ACTIONS, upgradeChoice })).toEqual([]);
+    expect(session.getState()).toEqual(before);
+  });
+
   it("210초 개방 후 1초 체류하면 승리 이벤트를 한 번만 반환한다", () => {
     const session = new GameSession(createSaveData(), { next: () => 0 });
     const state = getMutableState(session);

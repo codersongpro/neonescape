@@ -34,6 +34,9 @@ export class GameSession {
   public step(realDeltaMs: number, actions: ActionState): readonly SessionEvent[] {
     if (!Number.isFinite(realDeltaMs) || realDeltaMs <= 0) return [];
     if (actions.pausePressed) this.pause();
+    if (this.state.status === "choosing-upgrade") {
+      return actions.upgradeChoice === null ? [] : this.selectUpgrade(actions.upgradeChoice);
+    }
     if (this.state.status !== "running") return [];
 
     this.accumulatedMs += realDeltaMs;
