@@ -2,6 +2,7 @@ import type Phaser from "phaser";
 import { GameSession } from "../core/GameSession";
 import type { DeepReadonly, RunState, SessionEvent } from "../core/types";
 import { AudioSystem, WebAudioBackend } from "../game/AudioSystem";
+import { retryAssetLoading } from "../game/assetRecovery";
 import { createPhaserGame } from "../game/createPhaserGame";
 import { InputRouter } from "../input/InputRouter";
 import { KeyboardInput } from "../input/KeyboardInput";
@@ -52,7 +53,9 @@ export function createGameApp(root: HTMLElement): GameApp {
       audio.activate();
       menu.handle(command);
     },
-    () => game?.scene.start("boot"),
+    () => {
+      if (game !== undefined) retryAssetLoading(game.scene);
+    },
   );
   const menuActions: MenuActions = {
     start: (currentSave: SaveData) => session.restart(currentSave),
