@@ -21,9 +21,10 @@ import { GameScene } from "./GameScene";
 
 describe("GameScene input", () => {
   it("입력 라우터의 조작을 세션 단계에 전달한다", () => {
+    const events = [{ type: "player-hit", damage: 10, health: 90 }] as const;
     const session = {
       getState: vi.fn(() => createInitialRunState()),
-      step: vi.fn(),
+      step: vi.fn(() => events),
     } as unknown as GameSession;
     const router = {
       read: vi.fn(() => ({
@@ -33,7 +34,8 @@ describe("GameScene input", () => {
         upgradeChoice: null,
       })),
     } as unknown as InputRouter;
-    const scene = new GameScene(session, router);
+    const onSessionEvents = vi.fn();
+    const scene = new GameScene(session, router, onSessionEvents);
     vi.spyOn(scene as unknown as { render: () => void }, "render").mockImplementation(() => undefined);
 
     scene.update(0, 16);
@@ -44,6 +46,7 @@ describe("GameScene input", () => {
       pausePressed: false,
       upgradeChoice: null,
     });
+    expect(onSessionEvents).toHaveBeenCalledWith(events);
   });
 });
 

@@ -1,0 +1,186 @@
+import { describe, expect, it, vi } from "vitest";
+import { createInitialRunState } from "../core/state";
+import type { DeepReadonly, RunResult, RunState, SessionEvent, UpgradeId } from "../core/types";
+import { DEFAULT_SAVE, type SaveData, type SaveWriteResult } from "../systems/SaveSystem";
+import {
+  MenuController,
+  type MenuActions,
+  type MenuViewPort,
+  type ResultViewModel,
+  type StartViewModel,
+} from "./MenuController";
+
+class FakeMenuView implements MenuViewPort {
+  public gameplayCount = 0;
+  public pauseCount = 0;
+  public readonly starts: StartViewModel[] = [];
+  public readonly upgrades: UpgradeId[][] = [];
+  public readonly results: ResultViewModel[] = [];
+  public readonly warnings: string[] = [];
+
+  showStart(model: StartViewModel): void {
+    this.starts.push(model);
+  }
+
+  showGameplay(): void {
+    this.gameplayCount += 1;
+  }
+
+  showUpgrade(choices: readonly UpgradeId[]): void {
+    this.upgrades.push([...choices]);
+  }
+
+  showPause(): void {
+    this.pauseCount += 1;
+  }
+
+  showResult(model: ResultViewModel): void {
+    this.results.push(model);
+  }
+
+  showSaveWarning(message: string): void {
+    this.warnings.push(message);
+  }
+}
+
+function createSave(overrides: Partial<SaveData> = {}): SaveData {
+  return {
+    schemaVersion: DEFAULT_SAVE.schemaVersion,
+    researchData: DEFAULT_SAVE.researchData,
+    unlockedUpgradeIds: [...DEFAULT_SAVE.unlockedUpgradeIds],
+    bestSurvivalMs: DEFAULT_SAVE.bestSurvivalMs,
+    bestDefeatedEnemies: DEFAULT_SAVE.bestDefeatedEnemies,
+    settings: { ...DEFAULT_SAVE.settings },
+    ...overrides,
+  };
+}
+
+function createHarness(options: {
+  save?: SaveData;
+  persist?: (save: SaveData) => SaveWriteResult;
+  state?: RunState;
+  selectEvents?: readonly SessionEvent[];
+} = {}) {
+  const view = new FakeMenuView();
+  const state = options.state ?? createInitialRunState();
+  const actions: MenuActions = {
+    start: vi.fn(),
+    resume: vi.fn(),
+    restart: vi.fn(),
+    quit: vi.fn(),
+    selectUpgrade: vi.fn(() => options.selectEvents ?? []),
+    getState: vi.fn((): DeepReadonly<RunState> => state),
+  };
+  const persist = vi.fn(options.persist ?? (() => ({ ok: true } as const)));
+  const controller = new MenuController({
+    view,
+    actions,
+    saveData: options.save ?? createSave(),
+    persist,
+  });
+
+  return { actions, controller, persist, state, view };
+}
+
+describe("MenuController", () => {
+  it("시작 명령은 새 실행을 시작하고 플레이 화면을 표시한다", () => {
+    const { actions, controller, view } = createHarness();
+
+    controller.handle({ type: "start" });
+
+    expect(actions.start).toHaveBeenCalledOnce();
+    expect(view.gameplayCount).toBe(1);
+  });
+
+  it("레벨 상승은 강화 카드 3장을 표시하고 선택 후 전투 화면으로 돌아간다", () => {
+    const state = createInitialRunState();
+    state.status = "choosing-upgrade";
+    state.upgradeChoices = ["overcharge", "rapid-fire", "dash-drive"];
+    const { actions, controller, view } = createHarness({
+      state,
+      selectEvents: [{ type: "upgrade-applied", upgradeId: "rapid-fire" }],
+    });
+
+    controller.handle({ type: "level-up", level: 2 });
+    controller.handle({ type: "select-upgrade", index: 1 });
+
+    expect(view.upgrades).toEqual([["overcharge", "rapid-fire", "dash-drive"]]);
+    expect(actions.selectUpgrade).toHaveBeenCalledWith(1);
+    expect(view.gameplayCount).toBe(1);
+  });
+
+  it("일시정지 화면에서 계속하거나 기지로 복귀할 수 있다", () => {
+    const state = createInitialRunState();
+    state.status = "paused";
+    const { actions, controller, view } = createHarness({ state });
+
+    controller.handle({ type: "start" });
+    controller.sync(state);
+    controller.handle({ type: "resume" });
+    controller.handle({ type: "quit" });
+
+    expect(view.pauseCount).toBe(1);
+    expect(actions.resume).toHaveBeenCalledOnce();
+    expect(actions.quit).toHaveBeenCalledOnce();
+    expect(view.starts).toHaveLength(2);
+  });
+
+  it("판 종료 결과를 한 번만 저장하고 한 번의 재도전 명령으로 새 판을 시작한다", () => {
+    const result: RunResult = {
+      status: "won",
+      elapsedMs: 220_000,
+      defeatedEnemies: 27,
+      researchData: 20,
+    };
+    const { actions, controller, persist, view } = createHarness({
+      save: createSave({ researchData: 10 }),
+    });
+    const event = { type: "run-ended", result } as const;
+
+    controller.handle(event);
+    controller.handle(event);
+    controller.handle({ type: "restart" });
+
+    expect(persist).toHaveBeenCalledOnce();
+    expect(persist.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
+      researchData: 34,
+      bestSurvivalMs: 220_000,
+      bestDefeatedEnemies: 27,
+    }));
+    expect(view.results).toEqual([expect.objectContaining({ result, totalResearchData: 34 })]);
+    expect(actions.restart).toHaveBeenCalledOnce();
+  });
+
+  it("연구 데이터가 충분할 때만 카드를 해금하고 같은 카드를 다시 구매하지 않는다", () => {
+    const { controller, persist, view } = createHarness({ save: createSave({ researchData: 100 }) });
+
+    controller.handle({ type: "unlock", upgradeId: "chain-lightning" });
+    controller.handle({ type: "unlock", upgradeId: "chain-lightning" });
+    controller.handle({ type: "unlock", upgradeId: "piercing-core" });
+
+    expect(persist).toHaveBeenCalledOnce();
+    expect(persist.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
+      researchData: 0,
+      unlockedUpgradeIds: expect.arrayContaining(["chain-lightning"]),
+    }));
+    expect(view.starts.at(-1)).toEqual(expect.objectContaining({ researchData: 0 }));
+  });
+
+  it("저장 실패 경고가 표시돼도 재도전을 막지 않는다", () => {
+    const { actions, controller, view } = createHarness({
+      persist: () => ({
+        ok: false,
+        event: { type: "save-warning", message: "저장 실패" },
+      }),
+    });
+
+    controller.handle({
+      type: "run-ended",
+      result: { status: "lost", elapsedMs: 30_000, defeatedEnemies: 3, researchData: 4 },
+    });
+    controller.handle({ type: "restart" });
+
+    expect(view.warnings).toEqual(["저장 실패"]);
+    expect(actions.restart).toHaveBeenCalledOnce();
+  });
+});

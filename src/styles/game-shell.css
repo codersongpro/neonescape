@@ -22,6 +22,11 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -96,9 +101,11 @@ button:focus-visible {
 }
 
 .game-start,
+.game-research,
 .game-upgrade,
 .game-pause,
 .game-result,
+.game-save-warning,
 .game-asset-error,
 .game-orientation {
   top: 50%;
@@ -114,8 +121,97 @@ button:focus-visible {
   text-align: center;
 }
 
-.game-asset-error {
+.game-start {
+  top: 30%;
+}
+
+.menu-title {
+  margin: 0;
+  color: var(--neon-cyan);
+  font-size: 28px;
+  letter-spacing: 0;
+}
+
+.menu-heading {
+  font-weight: 700;
+}
+
+.game-research {
+  top: auto;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: min(760px, calc(100% - 32px));
+  transform: translateX(-50%);
+  padding: 12px;
+}
+
+.research-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.research-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid #34414a;
+}
+
+.research-option {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 10px;
+  border-left: 1px solid #34414a;
+}
+
+.research-option:first-child {
+  border-left: 0;
+}
+
+.research-name {
+  color: var(--reward);
+  font-weight: 700;
+}
+
+.research-description {
+  color: #b9c1c7;
+  font-size: 12px;
+}
+
+.research-option button {
+  width: 100%;
+}
+
+.game-save-warning {
+  top: auto;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 8;
+  width: min(520px, calc(100% - 32px));
+  transform: translateX(-50%);
   border-color: var(--danger);
+  color: #ffdbe3;
+}
+
+.game-asset-error {
+  inset: 0;
+  z-index: 9;
+  place-content: center;
+  width: auto;
+  transform: none;
+  border: 0;
+  border-radius: 0;
+  background: rgba(17, 20, 25, 0.98);
+  padding:
+    max(24px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+}
+
+.game-asset-error > * {
+  width: min(360px, calc(100% - 48px));
+  justify-self: center;
 }
 
 .game-orientation {

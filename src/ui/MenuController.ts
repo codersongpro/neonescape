@@ -1,169 +1,271 @@
-import type { GameSession } from "../core/GameSession";
-import type { DeepReadonly, RunState, UpgradeId } from "../core/types";
-import type { TouchInput } from "../input/TouchInput";
+import type { DeepReadonly, RunResult, RunState, SessionEvent, UpgradeId } from "../core/types";
+import { UPGRADE_DEFINITIONS } from "../data/upgrades";
+import { calculateResearchReward } from "../systems/ExtractionSystem";
+import {
+  LOCKED_UPGRADE_COSTS,
+  type SaveData,
+  type SaveWriteResult,
+} from "../systems/SaveSystem";
 
-const UPGRADE_LABELS: Readonly<Record<UpgradeId, string>> = {
-  overcharge: "과충전",
-  "rapid-fire": "연사 회로",
-  "chain-lightning": "연쇄 전류",
-  "piercing-core": "관통 코어",
-  "dash-drive": "돌진 구동기",
-  "pickup-field": "수집장",
-  "shield-generator": "보호막 생성기",
-  "bio-repair": "생체 수복",
-};
+export interface UnlockCardViewModel {
+  id: UpgradeId;
+  name: string;
+  description: string;
+  cost: number;
+  unlocked: boolean;
+  canUnlock: boolean;
+}
+
+export interface StartViewModel {
+  researchData: number;
+  unlockCards: readonly UnlockCardViewModel[];
+}
+
+export interface ResultViewModel {
+  result: RunResult;
+  earnedResearchData: number;
+  totalResearchData: number;
+}
+
+export interface MenuViewPort {
+  showStart(model: StartViewModel): void;
+  showGameplay(): void;
+  showUpgrade(choices: readonly UpgradeId[]): void;
+  showPause(): void;
+  showResult(model: ResultViewModel): void;
+  showSaveWarning(message: string): void;
+}
+
+export interface MenuActions {
+  start(saveData: SaveData): void;
+  resume(): void;
+  restart(saveData: SaveData): void;
+  quit(): void;
+  selectUpgrade(index: number): readonly SessionEvent[];
+  getState(): DeepReadonly<RunState>;
+}
+
+export type MenuCommand =
+  | { type: "start" }
+  | { type: "resume" }
+  | { type: "restart" }
+  | { type: "quit" }
+  | { type: "select-upgrade"; index: number }
+  | { type: "unlock"; upgradeId: UpgradeId };
+
+export interface MenuControllerOptions {
+  view: MenuViewPort;
+  actions: MenuActions;
+  saveData: SaveData;
+  persist(saveData: SaveData): SaveWriteResult;
+}
+
+type MenuViewKey = "start" | "gameplay" | "upgrade" | "pause" | "result";
 
 export class MenuController {
-  public readonly startElement: HTMLElement;
-  public readonly researchElement: HTMLElement;
-  public readonly upgradeElement: HTMLElement;
-  public readonly pauseElement: HTMLElement;
-  public readonly resultElement: HTMLElement;
-  public readonly assetErrorElement: HTMLElement;
-  public readonly orientationElement: HTMLElement;
+  private readonly view: MenuViewPort;
+  private readonly actions: MenuActions;
+  private readonly persist: (saveData: SaveData) => SaveWriteResult;
+  private saveData: SaveData;
+  private runStarted = false;
+  private runEndedHandled = false;
+  private lastResult?: ResultViewModel;
+  private currentView?: MenuViewKey;
 
-  private readonly startButton: HTMLButtonElement;
-  private readonly upgradeButtons: HTMLButtonElement[];
-  private readonly resultText: HTMLElement;
-  private readonly assetErrorText: HTMLElement;
-  private readonly cleanupListeners: (() => void)[] = [];
-  private started = false;
-  private assetErrorVisible = false;
-  private portrait = false;
-
-  constructor(
-    private readonly session: GameSession,
-    private readonly touchInput: TouchInput,
-    onRetryAssets: () => void,
-  ) {
-    this.startElement = this.createRegion("game-start", "작전 시작");
-    this.startButton = this.createButton("작전 시작", () => {
-      if (this.portrait) return;
-      this.started = true;
-      this.session.resume();
-    });
-    this.startElement.append(this.startButton);
-
-    this.researchElement = this.createRegion("game-research", "연구 해금");
-    this.researchElement.append(this.createText("연구 해금"));
-    this.researchElement.hidden = true;
-
-    this.upgradeElement = this.createRegion("game-upgrade", "강화 선택");
-    this.upgradeElement.append(this.createText("강화 선택"));
-    this.upgradeButtons = [0, 1, 2].map((index) => {
-      const button = this.createButton("강화", () => this.touchInput.chooseUpgrade(index));
-      this.upgradeElement.append(button);
-      return button;
-    });
-    this.upgradeElement.hidden = true;
-
-    this.pauseElement = this.createRegion("game-pause", "일시정지");
-    this.pauseElement.append(this.createText("일시정지"), this.createButton("계속", () => this.session.resume()));
-    this.pauseElement.hidden = true;
-
-    this.resultElement = this.createRegion("game-result", "작전 결과");
-    this.resultElement.setAttribute("aria-live", "polite");
-    this.resultText = this.createText("");
-    this.resultElement.append(this.createText("작전 결과"), this.resultText);
-    this.resultElement.hidden = true;
-
-    this.assetErrorElement = this.createRegion("game-asset-error", "에셋 오류");
-    this.assetErrorElement.setAttribute("aria-live", "assertive");
-    this.assetErrorText = this.createText("");
-    this.assetErrorElement.append(
-      this.createText("에셋 오류"),
-      this.assetErrorText,
-      this.createButton("다시 시도", onRetryAssets),
-    );
-    this.assetErrorElement.hidden = true;
-
-    this.orientationElement = this.createRegion("game-orientation", "화면 회전 안내");
-    this.orientationElement.setAttribute("aria-live", "assertive");
-    this.orientationElement.append(this.createText("가로로 돌려 주세요"));
-    this.orientationElement.hidden = true;
+  constructor(options: MenuControllerOptions) {
+    this.view = options.view;
+    this.actions = options.actions;
+    this.persist = options.persist;
+    this.saveData = cloneSave(options.saveData);
+    this.showStart();
   }
 
-  appendTo(root: HTMLElement): void {
-    root.append(
-      this.startElement,
-      this.researchElement,
-      this.upgradeElement,
-      this.pauseElement,
-      this.resultElement,
-      this.assetErrorElement,
-      this.orientationElement,
-    );
-  }
-
-  update(state: DeepReadonly<RunState>): void {
-    const blockingOverlayVisible = this.portrait || this.assetErrorVisible;
-    const showStart = !this.started && !blockingOverlayVisible;
-    this.startElement.hidden = !showStart;
-    this.upgradeElement.hidden = state.status !== "choosing-upgrade" || blockingOverlayVisible;
-    this.pauseElement.hidden = !this.started || state.status !== "paused" || blockingOverlayVisible;
-    this.resultElement.hidden =
-      blockingOverlayVisible || (state.status !== "won" && state.status !== "lost");
-
-    if (state.status === "choosing-upgrade") {
-      this.upgradeButtons.forEach((button, index) => {
-        const upgradeId = state.upgradeChoices[index];
-        button.textContent = upgradeId === undefined ? "강화" : UPGRADE_LABELS[upgradeId];
-        button.hidden = upgradeId === undefined;
-      });
-    }
-
-    if (state.status === "won" || state.status === "lost") {
-      this.resultText.textContent = state.status === "won" ? "탈출 성공" : "작전 실패";
+  handle(event: MenuCommand | SessionEvent): void {
+    switch (event.type) {
+      case "start":
+        this.beginRun("start");
+        return;
+      case "resume":
+        this.actions.resume();
+        this.showGameplay();
+        return;
+      case "restart":
+        this.beginRun("restart");
+        return;
+      case "quit":
+        this.actions.quit();
+        this.runStarted = false;
+        this.runEndedHandled = false;
+        this.lastResult = undefined;
+        this.showStart();
+        return;
+      case "select-upgrade":
+        this.actions.selectUpgrade(event.index).forEach((sessionEvent) => this.handle(sessionEvent));
+        return;
+      case "unlock":
+        this.unlockUpgrade(event.upgradeId);
+        return;
+      case "level-up":
+        this.showUpgrade(this.actions.getState().upgradeChoices);
+        return;
+      case "upgrade-applied":
+        this.showGameplay();
+        return;
+      case "run-ended":
+        this.handleRunEnded(event.result);
+        return;
+      case "save-warning":
+        this.view.showSaveWarning(event.message);
+        return;
+      case "player-hit":
+      case "extraction-opened":
+        return;
     }
   }
 
-  setPortrait(portrait: boolean): void {
-    this.portrait = portrait;
-    this.orientationElement.hidden = !portrait;
+  sync(state: DeepReadonly<RunState>): void {
+    const nextView = this.getViewKey(state);
+    if (nextView === this.currentView) return;
+
+    switch (nextView) {
+      case "start":
+        this.showStart();
+        return;
+      case "gameplay":
+        this.showGameplay();
+        return;
+      case "upgrade":
+        this.showUpgrade(state.upgradeChoices);
+        return;
+      case "pause":
+        this.showPause();
+        return;
+      case "result":
+        if (this.lastResult !== undefined) this.showResult(this.lastResult);
+        return;
+    }
   }
 
-  showAssetError(failedKeys: readonly string[]): void {
-    this.assetErrorVisible = true;
-    this.assetErrorText.textContent = failedKeys.join(", ");
-    this.assetErrorElement.hidden = false;
+  getSaveData(): SaveData {
+    return cloneSave(this.saveData);
   }
 
-  clearAssetError(): void {
-    this.assetErrorVisible = false;
-    this.assetErrorElement.hidden = true;
+  private beginRun(command: "start" | "restart"): void {
+    this.runStarted = true;
+    this.runEndedHandled = false;
+    this.lastResult = undefined;
+    const saveData = cloneSave(this.saveData);
+    if (command === "start") this.actions.start(saveData);
+    else this.actions.restart(saveData);
+    this.showGameplay();
   }
 
-  destroy(): void {
-    this.cleanupListeners.forEach((cleanup) => cleanup());
-    this.startElement.remove();
-    this.researchElement.remove();
-    this.upgradeElement.remove();
-    this.pauseElement.remove();
-    this.resultElement.remove();
-    this.assetErrorElement.remove();
-    this.orientationElement.remove();
+  private handleRunEnded(result: RunResult): void {
+    if (this.runEndedHandled) return;
+    this.runEndedHandled = true;
+
+    const earnedResearchData = calculateResearchReward(result);
+    this.saveData.researchData = safeAdd(this.saveData.researchData, earnedResearchData);
+    this.saveData.bestSurvivalMs = Math.max(this.saveData.bestSurvivalMs, result.elapsedMs);
+    this.saveData.bestDefeatedEnemies = Math.max(
+      this.saveData.bestDefeatedEnemies,
+      result.defeatedEnemies,
+    );
+    this.lastResult = {
+      result,
+      earnedResearchData,
+      totalResearchData: this.saveData.researchData,
+    };
+    this.showResult(this.lastResult);
+    this.handleSaveResult(this.persist(cloneSave(this.saveData)));
   }
 
-  private createRegion(className: string, label: string): HTMLElement {
-    const element = document.createElement("section");
-    element.className = `game-region ${className}`;
-    element.setAttribute("aria-label", label);
-    return element;
+  private unlockUpgrade(upgradeId: UpgradeId): void {
+    const cost = LOCKED_UPGRADE_COSTS[upgradeId];
+    if (
+      cost === undefined ||
+      this.saveData.unlockedUpgradeIds.includes(upgradeId) ||
+      this.saveData.researchData < cost
+    ) {
+      return;
+    }
+
+    this.saveData.researchData -= cost;
+    this.saveData.unlockedUpgradeIds.push(upgradeId);
+    const saveResult = this.persist(cloneSave(this.saveData));
+    this.showStart();
+    this.handleSaveResult(saveResult);
   }
 
-  private createText(text: string): HTMLElement {
-    const element = document.createElement("p");
-    element.className = "menu-text";
-    element.textContent = text;
-    return element;
+  private handleSaveResult(result: SaveWriteResult): void {
+    if (!result.ok) this.handle(result.event);
   }
 
-  private createButton(text: string, onClick: () => void): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = text;
-    button.addEventListener("click", onClick);
-    this.cleanupListeners.push(() => button.removeEventListener("click", onClick));
-    return button;
+  private getViewKey(state: DeepReadonly<RunState>): MenuViewKey {
+    if (!this.runStarted) return "start";
+    if (state.status === "running") return "gameplay";
+    if (state.status === "choosing-upgrade") return "upgrade";
+    if (state.status === "paused") return "pause";
+    return "result";
   }
+
+  private showStart(): void {
+    this.currentView = "start";
+    this.view.showStart(this.buildStartViewModel());
+  }
+
+  private showGameplay(): void {
+    this.currentView = "gameplay";
+    this.view.showGameplay();
+  }
+
+  private showUpgrade(choices: readonly UpgradeId[]): void {
+    this.currentView = "upgrade";
+    this.view.showUpgrade(choices);
+  }
+
+  private showPause(): void {
+    this.currentView = "pause";
+    this.view.showPause();
+  }
+
+  private showResult(model: ResultViewModel): void {
+    this.currentView = "result";
+    this.view.showResult(model);
+  }
+
+  private buildStartViewModel(): StartViewModel {
+    const unlockCards = (Object.entries(LOCKED_UPGRADE_COSTS) as [UpgradeId, number][]).map(
+      ([id, cost]) => ({
+        id,
+        name: UPGRADE_DEFINITIONS[id].name,
+        description: UPGRADE_DEFINITIONS[id].description,
+        cost,
+        unlocked: this.saveData.unlockedUpgradeIds.includes(id),
+        canUnlock:
+          !this.saveData.unlockedUpgradeIds.includes(id) && this.saveData.researchData >= cost,
+      }),
+    );
+
+    return {
+      researchData: this.saveData.researchData,
+      unlockCards,
+    };
+  }
+}
+
+function safeAdd(left: number, right: number): number {
+  const sum = left + right;
+  return Number.isSafeInteger(sum) && sum >= 0 ? sum : Number.MAX_SAFE_INTEGER;
+}
+
+function cloneSave(saveData: SaveData): SaveData {
+  return {
+    schemaVersion: saveData.schemaVersion,
+    researchData: saveData.researchData,
+    unlockedUpgradeIds: [...saveData.unlockedUpgradeIds],
+    bestSurvivalMs: saveData.bestSurvivalMs,
+    bestDefeatedEnemies: saveData.bestDefeatedEnemies,
+    settings: { ...saveData.settings },
+  };
 }

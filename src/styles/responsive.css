@@ -19,4 +19,43 @@
   .hud-stat strong {
     font-size: 12px;
   }
+
+  .game-start {
+    top: 28%;
+    padding: 10px;
+  }
+
+  .menu-title {
+    font-size: 22px;
+  }
+
+  .game-research {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    gap: 5px;
+    padding: 8px;
+  }
+
+  .research-header,
+  .research-option {
+    gap: 4px;
+  }
+
+  .research-option {
+    padding: 5px;
+    font-size: 11px;
+  }
+
+  .research-description {
+    display: none;
+  }
+}
+
+@media (max-height: 480px) {
+  .game-start > .menu-text {
+    display: none;
+  }
+
+  .research-description {
+    display: none;
+  }
 }

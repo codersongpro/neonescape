@@ -9,6 +9,7 @@ import type {
   PickupState,
   ProjectileState,
   RunState,
+  SessionEvent,
 } from "../../core/types";
 
 const IDLE_ACTIONS: ActionState = {
@@ -51,6 +52,7 @@ export class GameScene extends Phaser.Scene {
   public constructor(
     private readonly session: GameSession,
     private readonly inputRouter?: InputRouter,
+    private readonly onSessionEvents?: (events: readonly SessionEvent[]) => void,
   ) {
     super(GameScene.KEY);
   }
@@ -90,7 +92,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   public update(_time: number, delta: number): void {
-    this.session.step(delta, this.inputRouter?.read() ?? IDLE_ACTIONS);
+    const events = this.session.step(delta, this.inputRouter?.read() ?? IDLE_ACTIONS);
+    if (events.length > 0) this.onSessionEvents?.(events);
     this.render(this.session.getState());
   }
 

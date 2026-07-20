@@ -22,7 +22,7 @@ export const FIXED_STEP_MS = 1_000 / 60;
 export class GameSession {
   private accumulatedMs = 0;
   private readonly random: RandomSource;
-  private readonly unlockedUpgradeIds: UpgradeId[];
+  private unlockedUpgradeIds: UpgradeId[];
   private state: RunState;
 
   public constructor(saveData: SaveData, random: RandomSource) {
@@ -78,7 +78,10 @@ export class GameSession {
     this.state.status = "running";
   }
 
-  public restart(): void {
+  public restart(saveData?: Pick<SaveData, "unlockedUpgradeIds">): void {
+    if (saveData !== undefined) {
+      this.unlockedUpgradeIds = [...saveData.unlockedUpgradeIds];
+    }
     this.state = createInitialRunState();
     this.accumulatedMs = 0;
   }

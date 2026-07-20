@@ -245,4 +245,23 @@ describe("GameSession", () => {
     expect(session.getState().elapsedMs).toBe(0);
     expect(session.getState().enemies).toEqual([]);
   });
+
+  it("최신 저장 데이터로 재시작하면 새로 해금한 강화만 후보에 반영한다", () => {
+    const session = new GameSession(createSaveData(), { next: () => 0 });
+    const updatedSave = createSaveData();
+    updatedSave.unlockedUpgradeIds = ["chain-lightning"];
+
+    session.restart(updatedSave);
+    const state = getMutableState(session);
+    state.player.experience = 9;
+    state.pickups.push({
+      id: "unlocked-level-up",
+      position: { ...state.player.position },
+      experienceValue: 1,
+      collected: false,
+    });
+    session.step(FIXED_STEP_MS, NO_ACTIONS);
+
+    expect(session.getState().upgradeChoices).toEqual(["chain-lightning"]);
+  });
 });
