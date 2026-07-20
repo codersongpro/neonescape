@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { GAME_CONFIG } from "../../core/config";
 import type { GameSession } from "../../core/GameSession";
+import type { InputRouter } from "../../input/InputRouter";
 import type {
   ActionState,
   DeepReadonly,
@@ -47,7 +48,10 @@ export class GameScene extends Phaser.Scene {
   private pickupLayer?: Phaser.GameObjects.Container;
   private extractionLayer?: Phaser.GameObjects.Container;
 
-  public constructor(private readonly session: GameSession) {
+  public constructor(
+    private readonly session: GameSession,
+    private readonly inputRouter?: InputRouter,
+  ) {
     super(GameScene.KEY);
   }
 
@@ -86,7 +90,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   public update(_time: number, delta: number): void {
-    this.session.step(delta, IDLE_ACTIONS);
+    this.session.step(delta, this.inputRouter?.read() ?? IDLE_ACTIONS);
     this.render(this.session.getState());
   }
 

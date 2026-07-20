@@ -1,0 +1,22 @@
+@media (max-width: 720px) {
+  .game-hud {
+    gap: 8px;
+  }
+
+  .hud-stats {
+    grid-template-columns: repeat(3, minmax(58px, 1fr));
+  }
+
+  .hud-stat {
+    min-width: 58px;
+    padding: 5px 6px;
+  }
+
+  .hud-label {
+    font-size: 10px;
+  }
+
+  .hud-stat strong {
+    font-size: 12px;
+  }
+}

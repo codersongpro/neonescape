@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GameSession } from "../../core/GameSession";
 import { createInitialRunState } from "../../core/state";
+import type { InputRouter } from "../../input/InputRouter";
 
 vi.mock("phaser", () => {
   class Scene {
@@ -17,6 +18,34 @@ vi.mock("phaser", () => {
 });
 
 import { GameScene } from "./GameScene";
+
+describe("GameScene input", () => {
+  it("입력 라우터의 조작을 세션 단계에 전달한다", () => {
+    const session = {
+      getState: vi.fn(() => createInitialRunState()),
+      step: vi.fn(),
+    } as unknown as GameSession;
+    const router = {
+      read: vi.fn(() => ({
+        move: { x: 1, y: 0 },
+        dashPressed: true,
+        pausePressed: false,
+        upgradeChoice: null,
+      })),
+    } as unknown as InputRouter;
+    const scene = new GameScene(session, router);
+    vi.spyOn(scene as unknown as { render: () => void }, "render").mockImplementation(() => undefined);
+
+    scene.update(0, 16);
+
+    expect(session.step).toHaveBeenCalledWith(16, {
+      move: { x: 1, y: 0 },
+      dashPressed: true,
+      pausePressed: false,
+      upgradeChoice: null,
+    });
+  });
+});
 
 function createChainableSprite(): Record<string, unknown> {
   const sprite: Record<string, unknown> = {};

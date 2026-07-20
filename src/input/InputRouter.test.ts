@@ -152,6 +152,19 @@ describe("InputRouter", () => {
     touch.destroy();
   });
 
+  it("clears held keyboard input when the window loses focus", () => {
+    const target = new EventTarget();
+    const keyboard = new KeyboardInput(target);
+
+    dispatchKey(target, "keydown", "KeyW");
+    dispatchKey(target, "keydown", "Space");
+    target.dispatchEvent(new Event("blur"));
+
+    expect(keyboard.read().actions).toEqual(idleActions);
+
+    keyboard.destroy();
+  });
+
   it("forwards touch movement and consumes touch one-shot actions after one read", () => {
     const keyboard = createInputSource({ actions: idleActions, lastActiveAt: 0 });
     const touch = new TouchInput();

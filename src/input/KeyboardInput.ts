@@ -38,6 +38,7 @@ export class KeyboardInput implements InputSource {
   constructor(private readonly target: EventTarget = window) {
     target.addEventListener("keydown", this.handleKeyDown);
     target.addEventListener("keyup", this.handleKeyUp);
+    target.addEventListener("blur", this.handleBlur);
   }
 
   read(): InputSnapshot {
@@ -58,6 +59,8 @@ export class KeyboardInput implements InputSource {
   destroy(): void {
     this.target.removeEventListener("keydown", this.handleKeyDown);
     this.target.removeEventListener("keyup", this.handleKeyUp);
+    this.target.removeEventListener("blur", this.handleBlur);
+    this.reset();
   }
 
   private readonly handleKeyDown = (event: Event): void => {
@@ -95,6 +98,17 @@ export class KeyboardInput implements InputSource {
     this.lastActiveAt = performance.now();
     if (binding.action === "move") this.pressedKeys.delete(keyboardEvent.code);
   };
+
+  private readonly handleBlur = (): void => {
+    this.reset();
+  };
+
+  private reset(): void {
+    this.pressedKeys.clear();
+    this.dashPressed = false;
+    this.pausePressed = false;
+    this.upgradeChoice = null;
+  }
 
   private getMoveVector(): Vec2 {
     let leftPressed = false;

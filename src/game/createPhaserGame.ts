@@ -1,10 +1,15 @@
 import Phaser from "phaser";
 import { GAME_CONFIG } from "../core/config";
 import type { GameSession } from "../core/GameSession";
+import type { InputRouter } from "../input/InputRouter";
 import { BootScene } from "./scenes/BootScene";
 import { GameScene } from "./scenes/GameScene";
 
-export function createPhaserGame(parent: string | HTMLElement, session: GameSession): Phaser.Game {
+export function createPhaserGame(
+  parent: string | HTMLElement,
+  session: GameSession,
+  inputRouter?: InputRouter,
+): Phaser.Game {
   return new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -15,6 +20,6 @@ export function createPhaserGame(parent: string | HTMLElement, session: GameSess
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
     },
-    scene: [new BootScene(), new GameScene(session)],
+    scene: [new BootScene(), new GameScene(session, inputRouter)],
   });
 }
