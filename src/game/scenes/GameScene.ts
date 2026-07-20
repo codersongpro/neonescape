@@ -51,6 +51,19 @@ export class GameScene extends Phaser.Scene {
     super(GameScene.KEY);
   }
 
+  public init(): void {
+    this.playerSprite = undefined;
+    this.extractionSprite = undefined;
+    this.enemySprites.clear();
+    this.projectileSprites.clear();
+    this.pickupSprites.clear();
+    this.playerLayer = undefined;
+    this.enemyLayer = undefined;
+    this.projectileLayer = undefined;
+    this.pickupLayer = undefined;
+    this.extractionLayer = undefined;
+  }
+
   public create(): void {
     this.cameras.main.setBounds(0, 0, GAME_CONFIG.logicalWidth, GAME_CONFIG.logicalHeight);
     this.cameras.main.setViewport(0, 0, GAME_CONFIG.logicalWidth, GAME_CONFIG.logicalHeight);
