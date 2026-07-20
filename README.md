@@ -24,6 +24,16 @@ npm.cmd run dev
 
 이미 `node_modules`가 준비되어 있다면 `npm.cmd install`은 다시 실행하지 않아도 됩니다.
 
+## Vercel 배포
+
+[![Vercel로 배포](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcodersongpro%2Fneonescape&project-name=neon-escape&repository-name=neonescape)
+
+1. 위 버튼을 누르고 GitHub 및 Vercel 계정으로 로그인합니다.
+2. 프로젝트 이름을 확인한 뒤 `Deploy`를 선택합니다.
+3. 이후 `main` 브랜치에 변경 사항을 올리면 Vercel이 자동으로 다시 배포합니다.
+
+Vercel은 `npm run build`를 실행하고 `dist/` 폴더를 정적 사이트로 배포합니다. 현재 게임은 서버 비밀정보나 별도 환경 변수가 필요하지 않습니다.
+
 ## 조작법
 
 | 기능 | PC·노트북 | 태블릿·스마트폰 |
