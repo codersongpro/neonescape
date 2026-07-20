@@ -42,8 +42,8 @@ export function buildUpgradeChoices(
   return choices;
 }
 
-export function applyUpgrade(state: RunState, id: UpgradeId): void {
-  if (state.status !== "choosing-upgrade") return;
+export function applyUpgrade(state: RunState, id: UpgradeId): boolean {
+  if (state.status !== "choosing-upgrade") return false;
 
   const definition = UPGRADE_DEFINITIONS[id];
 
@@ -51,7 +51,7 @@ export function applyUpgrade(state: RunState, id: UpgradeId): void {
     definition.maxStacks !== null &&
     state.player.upgradeStacks[id] >= definition.maxStacks
   ) {
-    return;
+    return false;
   }
 
   state.status = "running";
@@ -93,10 +93,11 @@ export function applyUpgrade(state: RunState, id: UpgradeId): void {
         GAME_CONFIG.maxHealth,
         state.player.health + definition.effect.amount,
       );
-      return;
+      return true;
   }
 
   state.player.upgradeStacks[id] += 1;
+  return true;
 }
 
 function getRequiredExperience(level: number): number {

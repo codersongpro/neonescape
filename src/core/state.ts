@@ -27,6 +27,7 @@ export function createInitialRunState(): RunState {
     nextProjectileId: 0,
     nextPickupId: 0,
     status: "running",
+    upgradeChoices: [],
     player: {
       position: {
         x: GAME_CONFIG.logicalWidth / 2,

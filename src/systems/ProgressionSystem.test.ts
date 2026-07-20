@@ -85,8 +85,9 @@ describe("ProgressionSystem", () => {
     const state = createInitialRunState();
     state.status = "choosing-upgrade";
 
-    applyUpgrade(state, id);
+    const applied = applyUpgrade(state, id);
 
+    expect(applied).toBe(true);
     expect(state.status).toBe("running");
   });
 
@@ -95,8 +96,9 @@ describe("ProgressionSystem", () => {
     state.status = "choosing-upgrade";
     state.player.upgradeStacks.overcharge = 5;
 
-    applyUpgrade(state, "overcharge");
+    const applied = applyUpgrade(state, "overcharge");
 
+    expect(applied).toBe(false);
     expect(state.status).toBe("choosing-upgrade");
     expect(state.player.upgradeStacks.overcharge).toBe(5);
   });

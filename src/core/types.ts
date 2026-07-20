@@ -110,6 +110,14 @@ export interface ExtractionState {
   dwellMs: number;
 }
 
+export type DeepReadonly<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly (infer Item)[]
+    ? readonly DeepReadonly<Item>[]
+    : T extends object
+      ? { readonly [Key in keyof T]: DeepReadonly<T[Key]> }
+      : T;
+
 export interface RunState {
   elapsedMs: number;
   spawnAccumulatorMs: number;
@@ -117,6 +125,7 @@ export interface RunState {
   nextProjectileId: number;
   nextPickupId: number;
   status: "running" | "choosing-upgrade" | "paused" | "won" | "lost";
+  upgradeChoices: UpgradeId[];
   player: PlayerState;
   enemies: EnemyState[];
   projectiles: ProjectileState[];

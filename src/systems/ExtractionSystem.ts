@@ -45,7 +45,7 @@ export function updateExtraction(state: RunState, deltaMs: number): SessionEvent
     const remainingDwellMs = Math.max(0, EXTRACTION_DWELL_MS - state.extraction.dwellMs);
     const winElapsedMs = activeStartMs + remainingDwellMs;
 
-    if (activeDeltaMs >= remainingDwellMs && winElapsedMs < GAME_CONFIG.runDurationMs) {
+    if (activeDeltaMs + 1e-6 >= remainingDwellMs && winElapsedMs < GAME_CONFIG.runDurationMs) {
       state.extraction.dwellMs = EXTRACTION_DWELL_MS;
       return [...events, endRun(state, "won", winElapsedMs)];
     }
@@ -78,7 +78,7 @@ function isInsideExtraction(state: RunState): boolean {
   return xDistance * xDistance + yDistance * yDistance <= EXTRACTION_RADIUS * EXTRACTION_RADIUS;
 }
 
-function endRun(state: RunState, status: "won" | "lost", elapsedMs: number): SessionEvent {
+export function endRun(state: RunState, status: "won" | "lost", elapsedMs: number): SessionEvent {
   state.status = status;
   state.elapsedMs = elapsedMs;
 

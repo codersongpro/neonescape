@@ -1,0 +1,134 @@
+import { GAME_CONFIG } from "./config";
+import { createInitialRunState } from "./state";
+import type {
+  ActionState,
+  DeepReadonly,
+  RandomSource,
+  RunState,
+  SessionEvent,
+  UpgradeId,
+} from "./types";
+import { updateCombat } from "../systems/CombatSystem";
+import { updateEnemies } from "../systems/EnemySystem";
+import { endRun, updateExtraction } from "../systems/ExtractionSystem";
+import { updatePickups } from "../systems/PickupSystem";
+import { applyUpgrade, buildUpgradeChoices } from "../systems/ProgressionSystem";
+import { updatePlayer } from "../systems/PlayerSystem";
+import { getSpawnProfile, updateEnemySpawning } from "../systems/RunDirector";
+import type { SaveData } from "../systems/SaveSystem";
+
+export const FIXED_STEP_MS = 1_000 / 60;
+
+export class GameSession {
+  private accumulatedMs = 0;
+  private readonly random: RandomSource;
+  private readonly unlockedUpgradeIds: UpgradeId[];
+  private state: RunState;
+
+  public constructor(saveData: SaveData, random: RandomSource) {
+    this.random = random;
+    this.unlockedUpgradeIds = [...saveData.unlockedUpgradeIds];
+    this.state = createInitialRunState();
+  }
+
+  public step(realDeltaMs: number, actions: ActionState): readonly SessionEvent[] {
+    if (!Number.isFinite(realDeltaMs) || realDeltaMs <= 0) return [];
+    if (actions.pausePressed) this.pause();
+    if (this.state.status !== "running") return [];
+
+    this.accumulatedMs += realDeltaMs;
+    let processedTicks = 0;
+
+    const events: SessionEvent[] = [];
+    while (this.accumulatedMs + Number.EPSILON >= FIXED_STEP_MS && processedTicks < 5) {
+      this.accumulatedMs -= FIXED_STEP_MS;
+      events.push(...this.runFixedTick(actions));
+      processedTicks += 1;
+
+      if (this.state.status !== "running") {
+        this.accumulatedMs = 0;
+        break;
+      }
+    }
+
+    if (processedTicks === 5) {
+      this.accumulatedMs = 0;
+    }
+
+    return events;
+  }
+
+  public getState(): DeepReadonly<RunState> {
+    return this.state;
+  }
+
+  public pause(): void {
+    if (this.state.status !== "running") return;
+
+    this.state.status = "paused";
+    this.accumulatedMs = 0;
+  }
+
+  public resume(): void {
+    if (this.state.status !== "paused") return;
+
+    this.state.status = "running";
+  }
+
+  public restart(): void {
+    this.state = createInitialRunState();
+    this.accumulatedMs = 0;
+  }
+
+  public selectUpgrade(index: number): readonly SessionEvent[] {
+    if (!Number.isInteger(index) || this.state.status !== "choosing-upgrade") return [];
+
+    const upgradeId = this.state.upgradeChoices[index];
+    if (upgradeId === undefined) return [];
+
+    if (!applyUpgrade(this.state, upgradeId)) return [];
+
+    this.state.upgradeChoices = [];
+    return [{ type: "upgrade-applied", upgradeId }];
+  }
+
+  private runFixedTick(actions: ActionState): SessionEvent[] {
+    const events: SessionEvent[] = [];
+
+    events.push(...updatePlayer(this.state, actions, FIXED_STEP_MS));
+    updateEnemySpawning(this.state, getSpawnProfile(this.state.elapsedMs), FIXED_STEP_MS, this.random);
+    events.push(...updateEnemies(this.state, FIXED_STEP_MS));
+
+    if (this.state.player.health <= 0) {
+      return [
+        ...events,
+        endRun(this.state, "lost", Math.min(GAME_CONFIG.runDurationMs, this.state.elapsedMs + FIXED_STEP_MS)),
+      ];
+    }
+
+    events.push(...updateCombat(this.state, FIXED_STEP_MS));
+    const pickupEvents = updatePickups(this.state);
+    events.push(...pickupEvents);
+    if (pickupEvents.some((event) => event.type === "level-up")) {
+      this.state.upgradeChoices = buildUpgradeChoices(
+        this.state,
+        this.unlockedUpgradeIds,
+        this.random,
+      );
+    }
+
+    events.push(...updateExtraction(this.state, FIXED_STEP_MS));
+    if (this.state.status === "won" || this.state.status === "lost") return events;
+
+    if (
+      this.state.status === "choosing-upgrade" &&
+      this.state.elapsedMs + FIXED_STEP_MS >= GAME_CONFIG.runDurationMs
+    ) {
+      events.push(endRun(this.state, "lost", GAME_CONFIG.runDurationMs));
+      return events;
+    }
+
+    this.state.elapsedMs += FIXED_STEP_MS;
+    return events;
+  }
+}
