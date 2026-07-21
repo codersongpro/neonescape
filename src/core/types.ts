@@ -104,10 +104,37 @@ export interface PickupState {
   collected: boolean;
 }
 
-export interface ExtractionState {
-  isOpen: boolean;
-  position: Vec2;
-  dwellMs: number;
+export type CombatMode = "ground" | "flight";
+export type StagePhase = "survive" | "boss";
+export type StageBackgroundKey =
+  | "lab-floor"
+  | "neon-sky"
+  | "rain-alley"
+  | "asteroid-field"
+  | "robot-factory"
+  | "enemy-fleet";
+
+export interface StageState {
+  number: number;
+  mode: CombatMode;
+  phase: StagePhase;
+  elapsedMs: number;
+  backgroundKey: StageBackgroundKey;
+  bossId: string | null;
+}
+
+export interface StageDefinition {
+  stageNumber: number;
+  mode: CombatMode;
+  backgroundKey: StageBackgroundKey;
+  cycle: number;
+}
+
+export interface StageDifficulty {
+  enemyHealthMultiplier: number;
+  enemyDamageMultiplier: number;
+  spawnBudgetMultiplier: number;
+  bossHealth: number;
 }
 
 export type DeepReadonly<T> = T extends (...args: never[]) => unknown
@@ -119,18 +146,18 @@ export type DeepReadonly<T> = T extends (...args: never[]) => unknown
       : T;
 
 export interface RunState {
-  elapsedMs: number;
+  runElapsedMs: number;
   spawnAccumulatorMs: number;
   nextEnemyId: number;
   nextProjectileId: number;
   nextPickupId: number;
-  status: "running" | "choosing-upgrade" | "paused" | "won" | "lost";
+  status: "running" | "choosing-upgrade" | "shopping" | "paused" | "lost";
+  stage: StageState;
   upgradeChoices: UpgradeId[];
   player: PlayerState;
   enemies: EnemyState[];
   projectiles: ProjectileState[];
   pickups: PickupState[];
-  extraction: ExtractionState;
   researchData: number;
   defeatedEnemies: number;
 }

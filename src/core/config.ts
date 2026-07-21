@@ -1,8 +1,7 @@
 export type GameConfig = Readonly<{
   logicalWidth: number;
   logicalHeight: number;
-  runDurationMs: number;
-  extractionOpenMs: number;
+  stageDurationMs: number;
   maxHealth: number;
   moveSpeed: number;
   attackIntervalMs: number;
@@ -16,8 +15,7 @@ export type GameConfig = Readonly<{
 export const GAME_CONFIG: GameConfig = {
   logicalWidth: 1280,
   logicalHeight: 720,
-  runDurationMs: 240_000,
-  extractionOpenMs: 210_000,
+  stageDurationMs: 120_000,
   maxHealth: 100,
   moveSpeed: 220,
   attackIntervalMs: 650,
