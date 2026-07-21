@@ -2,6 +2,7 @@ import { GAME_CONFIG } from "../core/config";
 import type { EnemyState, ProjectileState, RunState, SessionEvent, Vec2 } from "../core/types";
 import { ENEMY_DEFINITIONS } from "../data/enemies";
 import { applyPlayerDamage } from "./PlayerSystem";
+import { getDifficulty } from "./StageSystem";
 
 const CONTACT_RANGE = 30;
 const DASHER_TELEGRAPH_MS = 300;
@@ -13,6 +14,11 @@ const SHOOTER_MAX_RANGE = 260;
 const SHOOTER_ATTACK_INTERVAL_MS = 900;
 const ELITE_SHOCKWAVE_RANGE = 100;
 const ELITE_ATTACK_INTERVAL_MS = 1_200;
+const GROUND_BOSS_ATTACK_INTERVAL_MS = 1_200;
+const FLIGHT_BOSS_ATTACK_INTERVAL_MS = 900;
+const FLIGHT_BOSS_MIN_X = 160;
+const FLIGHT_BOSS_MAX_X = 1_120;
+const FLIGHT_BOSS_FAN_ANGLE_DEGREES = 24;
 const ENEMY_PROJECTILE_SPEED = 420;
 const ENEMY_PROJECTILE_LIFETIME_MS = 3_000;
 const ENEMY_PROJECTILE_HIT_RANGE = 18;
@@ -45,6 +51,12 @@ export function updateEnemies(state: RunState, deltaMs: number): SessionEvent[] 
         break;
       case "elite":
         updateElite(state, enemy, deltaMs, events);
+        break;
+      case "ground-boss":
+        updateGroundBoss(state, enemy, deltaMs);
+        break;
+      case "flight-boss":
+        updateFlightBoss(state, enemy, deltaMs);
         break;
     }
   }
@@ -98,7 +110,14 @@ function updateShooter(state: RunState, enemy: EnemyState, deltaMs: number): voi
   const updatedDistance = Math.sqrt(squaredDistance(enemy.position, state.player.position));
   if (updatedDistance >= SHOOTER_MIN_RANGE && updatedDistance <= SHOOTER_MAX_RANGE) {
     processPeriodicAttacks(enemy, deltaMs, SHOOTER_ATTACK_INTERVAL_MS, () => {
-      state.projectiles.push(createEnemyProjectile(state, enemy));
+      state.projectiles.push(
+        createEnemyProjectile(
+          state,
+          enemy.position,
+          directionToward(enemy.position, state.player.position),
+          ENEMY_DEFINITIONS.shooter.damage,
+        ),
+      );
     });
   } else {
     enemy.attackCooldownMs = Math.max(0, (enemy.attackCooldownMs ?? 0) - deltaMs);
@@ -109,11 +128,61 @@ function updateElite(state: RunState, enemy: EnemyState, deltaMs: number, events
   moveToward(enemy, state.player.position, ENEMY_DEFINITIONS.elite.speed, deltaMs);
   if (squaredDistance(enemy.position, state.player.position) <= ELITE_SHOCKWAVE_RANGE * ELITE_SHOCKWAVE_RANGE) {
     processPeriodicAttacks(enemy, deltaMs, ELITE_ATTACK_INTERVAL_MS, () => {
-      events.push(...applyPlayerDamage(state, ENEMY_DEFINITIONS.elite.damage));
+      events.push(...applyPlayerDamage(state, getScaledEnemyDamage(state, ENEMY_DEFINITIONS.elite.damage)));
     });
   } else {
     enemy.attackCooldownMs = Math.max(0, (enemy.attackCooldownMs ?? 0) - deltaMs);
   }
+}
+
+function updateGroundBoss(state: RunState, enemy: EnemyState, deltaMs: number): void {
+  moveToward(enemy, state.player.position, ENEMY_DEFINITIONS["ground-boss"].speed, deltaMs);
+  processPeriodicAttacks(enemy, deltaMs, GROUND_BOSS_ATTACK_INTERVAL_MS, () => {
+    for (let index = 0; index < 8; index += 1) {
+      const angle = index * (Math.PI / 4);
+      state.projectiles.push(
+        createEnemyProjectile(
+          state,
+          enemy.position,
+          { x: Math.cos(angle), y: Math.sin(angle) },
+          ENEMY_DEFINITIONS["ground-boss"].damage,
+        ),
+      );
+    }
+  });
+}
+
+function updateFlightBoss(state: RunState, enemy: EnemyState, deltaMs: number): void {
+  const flightDirection = enemy.flightDirection ?? 1;
+  enemy.flightDirection = flightDirection;
+  moveInDirection(
+    enemy,
+    { x: flightDirection, y: 0 },
+    ENEMY_DEFINITIONS["flight-boss"].speed,
+    deltaMs,
+  );
+
+  if (enemy.position.x >= FLIGHT_BOSS_MAX_X) {
+    enemy.position.x = FLIGHT_BOSS_MAX_X;
+    enemy.flightDirection = -1;
+  } else if (enemy.position.x <= FLIGHT_BOSS_MIN_X) {
+    enemy.position.x = FLIGHT_BOSS_MIN_X;
+    enemy.flightDirection = 1;
+  }
+
+  processPeriodicAttacks(enemy, deltaMs, FLIGHT_BOSS_ATTACK_INTERVAL_MS, () => {
+    const playerDirection = directionToward(enemy.position, state.player.position);
+    for (const angle of [-FLIGHT_BOSS_FAN_ANGLE_DEGREES, 0, FLIGHT_BOSS_FAN_ANGLE_DEGREES]) {
+      state.projectiles.push(
+        createEnemyProjectile(
+          state,
+          enemy.position,
+          rotate(playerDirection, angle),
+          ENEMY_DEFINITIONS["flight-boss"].damage,
+        ),
+      );
+    }
+  });
 }
 
 function initializeDasherState(enemy: EnemyState): void {
@@ -169,7 +238,9 @@ function processPeriodicAttacks(
 
 function applyContactDamage(state: RunState, enemy: EnemyState, events: SessionEvent[]): void {
   if (squaredDistance(enemy.position, state.player.position) <= CONTACT_RANGE * CONTACT_RANGE) {
-    events.push(...applyPlayerDamage(state, ENEMY_DEFINITIONS[enemy.type].damage));
+    events.push(
+      ...applyPlayerDamage(state, getScaledEnemyDamage(state, ENEMY_DEFINITIONS[enemy.type].damage)),
+    );
   }
 }
 
@@ -192,7 +263,7 @@ function moveEnemyProjectiles(state: RunState, deltaMs: number): SessionEvent[] 
       distanceToSegmentSquared(state.player.position, start, projectile.position) <=
       ENEMY_PROJECTILE_HIT_RANGE ** 2
     ) {
-      events.push(...applyPlayerDamage(state, projectile.damage));
+      events.push(...applyPlayerDamage(state, getScaledEnemyDamage(state, projectile.damage)));
     } else if (isProjectileActive(projectile)) {
       activeProjectiles.push(projectile);
     }
@@ -202,21 +273,22 @@ function moveEnemyProjectiles(state: RunState, deltaMs: number): SessionEvent[] 
   return events;
 }
 
-function createEnemyProjectile(state: RunState, enemy: EnemyState): ProjectileState {
-  const direction = normalize({
-    x: state.player.position.x - enemy.position.x,
-    y: state.player.position.y - enemy.position.y,
-  });
+function createEnemyProjectile(
+  state: RunState,
+  position: Vec2,
+  direction: Vec2,
+  damage: number,
+): ProjectileState {
   const id = `enemy-${state.nextProjectileId}`;
   state.nextProjectileId += 1;
 
   return {
     id,
     type: "enemy",
-    position: { ...enemy.position },
+    position: { ...position },
     velocity: { x: direction.x * ENEMY_PROJECTILE_SPEED, y: direction.y * ENEMY_PROJECTILE_SPEED },
     health: 1,
-    damage: ENEMY_DEFINITIONS.shooter.damage,
+    damage,
     targetId: null,
     remainingPierces: 0,
     chainTargets: 0,
@@ -253,8 +325,26 @@ function distanceToSegmentSquared(point: Vec2, start: Vec2, end: Vec2): number {
 }
 
 function moveToward(enemy: EnemyState, target: Vec2, speed: number, deltaMs: number): void {
-  const direction = normalize({ x: target.x - enemy.position.x, y: target.y - enemy.position.y });
+  const direction = directionToward(enemy.position, target);
   moveInDirection(enemy, direction, speed, deltaMs);
+}
+
+function directionToward(origin: Vec2, target: Vec2): Vec2 {
+  return normalize({ x: target.x - origin.x, y: target.y - origin.y });
+}
+
+function rotate(vector: Vec2, degrees: number): Vec2 {
+  const radians = (degrees * Math.PI) / 180;
+  const cosine = Math.cos(radians);
+  const sine = Math.sin(radians);
+  return {
+    x: vector.x * cosine - vector.y * sine,
+    y: vector.x * sine + vector.y * cosine,
+  };
+}
+
+function getScaledEnemyDamage(state: RunState, baseDamage: number): number {
+  return baseDamage * getDifficulty(state.stage.number).enemyDamageMultiplier;
 }
 
 function moveInDirection(enemy: EnemyState, direction: Vec2, speed: number, deltaMs: number): void {

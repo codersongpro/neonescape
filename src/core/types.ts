@@ -64,7 +64,8 @@ export interface PlayerState {
   combat: PlayerCombatStats;
 }
 
-export type EnemyType = "chaser" | "dasher" | "shooter" | "elite";
+export type RegularEnemyType = "chaser" | "dasher" | "shooter" | "elite";
+export type EnemyType = RegularEnemyType | "ground-boss" | "flight-boss";
 export type EnemyDashPhase = "telegraph" | "dashing" | "recovering";
 
 export interface EnemyState {
@@ -72,12 +73,14 @@ export interface EnemyState {
   position: Vec2;
   velocity: Vec2;
   health: number;
+  maxHealth: number;
   type: EnemyType;
   attackCooldownMs?: number;
   dashCooldownMs?: number;
   dashPhase?: EnemyDashPhase;
   dashPhaseRemainingMs?: number;
   dashDirection?: Vec2;
+  flightDirection?: -1 | 1;
 }
 
 export type ProjectileType = "player" | "enemy";
@@ -178,6 +181,9 @@ export type SessionEvent =
   | { type: "player-hit"; damage: number; health: number }
   | { type: "level-up"; level: number }
   | { type: "upgrade-applied"; upgradeId: UpgradeId }
+  | { type: "boss-spawned"; enemyId: string; mode: CombatMode }
+  | { type: "boss-defeated"; enemyId: string; mode: CombatMode }
+  | { type: "shop-opened" }
   | { type: "extraction-opened" }
   | { type: "run-ended"; result: RunResult }
   | SaveWarningEvent;

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createInitialRunState } from "../core/state";
 import {
+  completeDefeatedBoss,
   getDifficulty,
   getStageDefinition,
+  spawnStageBoss,
   updateStageClock,
 } from "./StageSystem";
 
@@ -159,6 +161,141 @@ describe("updateStageClock", () => {
     const before = structuredClone(state);
 
     expect(updateStageClock(state, deltaMs)).toBe(false);
+    expect(state).toEqual(before);
+  });
+});
+
+describe("spawnStageBoss", () => {
+  it("지상 보스는 스테이지 난이도 체력으로 한 번만 생성된다", () => {
+    const state = createInitialRunState();
+    state.stage.phase = "boss";
+
+    const first = spawnStageBoss(state);
+    const second = spawnStageBoss(state);
+
+    expect(first).toEqual([{ type: "boss-spawned", enemyId: "boss-0", mode: "ground" }]);
+    expect(second).toEqual([]);
+    expect(state.stage.bossId).toBe("boss-0");
+    expect(state.nextEnemyId).toBe(1);
+    expect(state.enemies).toEqual([
+      expect.objectContaining({
+        id: "boss-0",
+        type: "ground-boss",
+        position: { x: 640, y: 96 },
+        health: 600,
+        maxHealth: 600,
+      }),
+    ]);
+  });
+
+  it("비행 스테이지에는 비행 보스를 생성하고 스테이지 보스 체력을 적용한다", () => {
+    const state = createInitialRunState();
+    state.stage.number = 2;
+    state.stage.mode = "flight";
+    state.stage.phase = "boss";
+
+    expect(spawnStageBoss(state)).toEqual([
+      { type: "boss-spawned", enemyId: "boss-0", mode: "flight" },
+    ]);
+    expect(state.enemies[0]).toEqual(
+      expect.objectContaining({ type: "flight-boss", health: 810, maxHealth: 810 }),
+    );
+  });
+
+  it("running 보스 단계가 아니거나 bossId가 있으면 상태를 바꾸지 않는다", () => {
+    const surviveState = createInitialRunState();
+    const pausedBossState = createInitialRunState();
+    pausedBossState.stage.phase = "boss";
+    pausedBossState.status = "paused";
+    const existingBossState = createInitialRunState();
+    existingBossState.stage.phase = "boss";
+    existingBossState.stage.bossId = "boss-existing";
+
+    for (const state of [surviveState, pausedBossState, existingBossState]) {
+      const before = structuredClone(state);
+      expect(spawnStageBoss(state)).toEqual([]);
+      expect(state).toEqual(before);
+    }
+  });
+});
+
+describe("completeDefeatedBoss", () => {
+  it("죽은 보스와 일반 적·적 투사체를 정리하고 보스 완료 이벤트를 순서대로 반환한다", () => {
+    const state = createInitialRunState();
+    state.stage.phase = "boss";
+    spawnStageBoss(state);
+    state.enemies[0].health = 0;
+    state.enemies.push({
+      id: "enemy-existing",
+      type: "chaser",
+      position: { x: 24, y: 24 },
+      velocity: { x: 0, y: 0 },
+      health: 30,
+      maxHealth: 30,
+    });
+    state.projectiles = [
+      {
+        id: "player-0",
+        type: "player",
+        position: { x: 640, y: 360 },
+        velocity: { x: 1, y: 0 },
+        health: 1,
+        damage: 10,
+        targetId: null,
+        remainingPierces: 0,
+        chainTargets: 0,
+        chainDamageMultiplier: 0,
+        hitEnemyIds: [],
+        remainingLifetimeMs: 1_000,
+      },
+      {
+        id: "enemy-0",
+        type: "enemy",
+        position: { x: 640, y: 96 },
+        velocity: { x: 0, y: 1 },
+        health: 1,
+        damage: 20,
+        targetId: null,
+        remainingPierces: 0,
+        chainTargets: 0,
+        chainDamageMultiplier: 0,
+        hitEnemyIds: [],
+        remainingLifetimeMs: 1_000,
+      },
+    ];
+
+    expect(completeDefeatedBoss(state)).toEqual([
+      { type: "boss-defeated", enemyId: "boss-0", mode: "ground" },
+      { type: "shop-opened" },
+    ]);
+    expect(state.enemies).toEqual([]);
+    expect(state.projectiles.map((projectile) => projectile.id)).toEqual(["player-0"]);
+    expect(state.stage.bossId).toBeNull();
+    expect(state.status).toBe("shopping");
+  });
+
+  it("PickupSystem이 보스를 이미 제거했어도 완료하고 두 번째 호출은 멱등적이다", () => {
+    const state = createInitialRunState();
+    state.stage.phase = "boss";
+    state.stage.bossId = "boss-7";
+
+    expect(completeDefeatedBoss(state)).toEqual([
+      { type: "boss-defeated", enemyId: "boss-7", mode: "ground" },
+      { type: "shop-opened" },
+    ]);
+    const completed = structuredClone(state);
+
+    expect(completeDefeatedBoss(state)).toEqual([]);
+    expect(state).toEqual(completed);
+  });
+
+  it("bossId와 같은 보스가 살아 있으면 상태를 바꾸지 않는다", () => {
+    const state = createInitialRunState();
+    state.stage.phase = "boss";
+    spawnStageBoss(state);
+    const before = structuredClone(state);
+
+    expect(completeDefeatedBoss(state)).toEqual([]);
     expect(state).toEqual(before);
   });
 });

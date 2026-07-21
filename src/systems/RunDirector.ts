@@ -1,38 +1,54 @@
 import { GAME_CONFIG } from "../core/config";
-import type { EnemyState, EnemyType, RandomSource, RunState } from "../core/types";
+import type { EnemyState, RandomSource, RegularEnemyType, RunState } from "../core/types";
 import { ENEMY_DEFINITIONS } from "../data/enemies";
+import { getDifficulty } from "./StageSystem";
 
 const ARENA_PADDING = 24;
 const MAX_ENEMIES = 80;
 export const MAX_SPAWN_DELTA_MS = 10_000;
 
 export interface SpawnProfile {
-  allowedTypes: EnemyType[];
+  allowedTypes: RegularEnemyType[];
   spawnsPerSecond: number;
   escapePressure: boolean;
 }
 
-export function getSpawnProfile(elapsedMs: number): SpawnProfile {
-  if (elapsedMs < 40_000) {
-    return { allowedTypes: ["chaser"], spawnsPerSecond: 1, escapePressure: false };
+export function getSpawnProfile(stageElapsedMs: number, stageNumber: number): SpawnProfile {
+  const spawnBudgetMultiplier = getDifficulty(stageNumber).spawnBudgetMultiplier;
+
+  if (stageElapsedMs < 30_000) {
+    return {
+      allowedTypes: ["chaser"],
+      spawnsPerSecond: 1 * spawnBudgetMultiplier,
+      escapePressure: false,
+    };
   }
-  if (elapsedMs < 90_000) {
-    return { allowedTypes: ["chaser", "dasher"], spawnsPerSecond: 2, escapePressure: false };
+  if (stageElapsedMs < 60_000) {
+    return {
+      allowedTypes: ["chaser", "dasher"],
+      spawnsPerSecond: 2 * spawnBudgetMultiplier,
+      escapePressure: false,
+    };
   }
-  if (elapsedMs < 150_000) {
-    return { allowedTypes: ["chaser", "dasher", "shooter"], spawnsPerSecond: 3, escapePressure: false };
+  if (stageElapsedMs < 90_000) {
+    return {
+      allowedTypes: ["chaser", "dasher", "shooter"],
+      spawnsPerSecond: 3 * spawnBudgetMultiplier,
+      escapePressure: false,
+    };
   }
-  if (elapsedMs < GAME_CONFIG.extractionOpenMs) {
-    return { allowedTypes: ["chaser", "dasher", "shooter", "elite"], spawnsPerSecond: 4, escapePressure: false };
-  }
-  return { allowedTypes: ["chaser", "dasher", "shooter", "elite"], spawnsPerSecond: 5, escapePressure: true };
+  return {
+    allowedTypes: ["chaser", "dasher", "shooter", "elite"],
+    spawnsPerSecond: 4 * spawnBudgetMultiplier,
+    escapePressure: false,
+  };
 }
 
 /**
  * @deprecated 테스트와 즉시 배치에만 사용합니다. 게임 루프는 `updateEnemySpawning`만 호출해야 합니다.
  */
 export function spawnEnemies(state: RunState, profile: SpawnProfile, random: RandomSource): void {
-  if (state.status !== "running") return;
+  if (state.status !== "running" || state.stage.phase !== "survive") return;
   spawnEnemyCount(state, profile, Math.floor(profile.spawnsPerSecond), random);
 }
 
@@ -44,6 +60,7 @@ export function updateEnemySpawning(
 ): void {
   if (
     state.status !== "running" ||
+    state.stage.phase !== "survive" ||
     !Number.isFinite(deltaMs) ||
     deltaMs <= 0 ||
     deltaMs > MAX_SPAWN_DELTA_MS ||
@@ -67,7 +84,10 @@ function spawnEnemyCount(
   requestedCount: number,
   random: RandomSource,
 ): void {
-  const count = Math.min(requestedCount, MAX_ENEMIES - state.enemies.length);
+  const livingRegularEnemyCount = state.enemies.filter(
+    (enemy) => enemy.health > 0 && enemy.type !== "ground-boss" && enemy.type !== "flight-boss",
+  ).length;
+  const count = Math.min(requestedCount, MAX_ENEMIES - livingRegularEnemyCount);
   for (let index = 0; index < count; index += 1) {
     const type =
       profile.allowedTypes[
@@ -81,13 +101,14 @@ function spawnEnemyCount(
   }
 }
 
-function createEnemy(state: RunState, type: EnemyType, random: RandomSource): EnemyState {
+function createEnemy(state: RunState, type: RegularEnemyType, random: RandomSource): EnemyState {
   const edge = Math.floor(nextUnitRandom(random) * 4);
   const horizontal =
     ARENA_PADDING + nextUnitRandom(random) * (GAME_CONFIG.logicalWidth - ARENA_PADDING * 2);
   const vertical =
     ARENA_PADDING + nextUnitRandom(random) * (GAME_CONFIG.logicalHeight - ARENA_PADDING * 2);
   const definition = ENEMY_DEFINITIONS[type];
+  const maxHealth = definition.health * getDifficulty(state.stage.number).enemyHealthMultiplier;
   const position =
     edge === 0
       ? { x: ARENA_PADDING, y: vertical }
@@ -104,7 +125,8 @@ function createEnemy(state: RunState, type: EnemyType, random: RandomSource): En
     type,
     position,
     velocity: { x: 0, y: 0 },
-    health: definition.health,
+    health: maxHealth,
+    maxHealth,
     attackCooldownMs: 0,
     dashCooldownMs: 0,
     ...(type === "dasher"

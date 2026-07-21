@@ -1,5 +1,7 @@
 import { GAME_CONFIG } from "../core/config";
 import type {
+  EnemyState,
+  SessionEvent,
   StageDefinition,
   StageDifficulty,
   RunState,
@@ -59,6 +61,59 @@ export function updateStageClock(state: RunState, deltaMs: number): boolean {
 
   state.stage.phase = "boss";
   return true;
+}
+
+export function spawnStageBoss(state: RunState): SessionEvent[] {
+  if (
+    state.status !== "running" ||
+    state.stage.phase !== "boss" ||
+    state.stage.bossId !== null
+  ) {
+    return [];
+  }
+
+  const id = `boss-${state.nextEnemyId}`;
+  const type = state.stage.mode === "ground" ? "ground-boss" : "flight-boss";
+  const maxHealth = getDifficulty(state.stage.number).bossHealth;
+  const boss: EnemyState = {
+    id,
+    type,
+    position: { x: 640, y: 96 },
+    velocity: { x: 0, y: 0 },
+    health: maxHealth,
+    maxHealth,
+    attackCooldownMs: 0,
+    ...(type === "flight-boss" ? { flightDirection: 1 as const } : {}),
+  };
+
+  state.nextEnemyId += 1;
+  state.stage.bossId = id;
+  state.enemies.push(boss);
+  return [{ type: "boss-spawned", enemyId: id, mode: state.stage.mode }];
+}
+
+export function completeDefeatedBoss(state: RunState): SessionEvent[] {
+  const defeatedBossId = state.stage.bossId;
+  if (
+    state.status !== "running" ||
+    state.stage.phase !== "boss" ||
+    defeatedBossId === null
+  ) {
+    return [];
+  }
+
+  const remainingBoss = state.enemies.find((enemy) => enemy.id === defeatedBossId);
+  if (remainingBoss !== undefined && !(remainingBoss.health <= 0)) return [];
+
+  state.enemies = [];
+  state.projectiles = state.projectiles.filter((projectile) => projectile.type !== "enemy");
+  state.stage.bossId = null;
+  state.status = "shopping";
+
+  return [
+    { type: "boss-defeated", enemyId: defeatedBossId, mode: state.stage.mode },
+    { type: "shop-opened" },
+  ];
 }
 
 function toStageNumber(stageNumber: number): number {
