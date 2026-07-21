@@ -166,10 +166,10 @@ export interface RunState {
 }
 
 export interface RunResult {
-  status: "won" | "lost";
+  status: "lost";
+  stageNumber: number;
   elapsedMs: number;
   defeatedEnemies: number;
-  researchData: number;
 }
 
 export interface SaveWarningEvent {
@@ -181,10 +181,11 @@ export type SessionEvent =
   | { type: "player-hit"; damage: number; health: number }
   | { type: "level-up"; level: number }
   | { type: "upgrade-applied"; upgradeId: UpgradeId }
+  | { type: "enemy-defeated"; enemyId: string }
+  | { type: "stage-started"; stageNumber: number; mode: CombatMode }
   | { type: "boss-spawned"; enemyId: string; mode: CombatMode }
   | { type: "boss-defeated"; enemyId: string; mode: CombatMode }
   | { type: "shop-opened" }
-  | { type: "extraction-opened" }
   | { type: "run-ended"; result: RunResult }
   | SaveWarningEvent;
 

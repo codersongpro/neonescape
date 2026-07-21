@@ -12,21 +12,25 @@ function pickup(id: string, x: number, y: number, experienceValue = 1): PickupSt
 }
 
 describe("updatePickups", () => {
-  it("creates one energy fragment per defeated enemy and accumulates definition research values", () => {
+  it("처치된 적 순서대로 이벤트와 에너지 조각을 한 번씩 만들고 연구값을 누적한다", () => {
     const state = createInitialRunState();
     state.enemies = [
       defeatedEnemy("normal", "chaser", 200, 200),
       defeatedEnemy("elite", "elite", 300, 300),
     ];
 
-    updatePickups(state);
+    const events = updatePickups(state);
 
+    expect(events).toEqual([
+      { type: "enemy-defeated", enemyId: "normal" },
+      { type: "enemy-defeated", enemyId: "elite" },
+    ]);
     expect(state.enemies).toEqual([]);
     expect(state.pickups.map((current) => current.experienceValue)).toEqual([1, 5]);
     expect(state.researchData).toBe(6);
     expect(state.defeatedEnemies).toBe(2);
 
-    updatePickups(state);
+    expect(updatePickups(state)).toEqual([]);
     expect(state.researchData).toBe(6);
     expect(state.defeatedEnemies).toBe(2);
   });

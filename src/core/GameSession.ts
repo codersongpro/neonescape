@@ -10,12 +10,18 @@ import type {
 } from "./types";
 import { updateCombat } from "../systems/CombatSystem";
 import { updateEnemies } from "../systems/EnemySystem";
-import { endRun, updateExtraction } from "../systems/ExtractionSystem";
 import { updatePickups } from "../systems/PickupSystem";
 import { applyUpgrade, buildUpgradeChoices } from "../systems/ProgressionSystem";
 import { updatePlayer } from "../systems/PlayerSystem";
+import { endRun } from "../systems/RunResultSystem";
 import { getSpawnProfile, updateEnemySpawning } from "../systems/RunDirector";
 import type { SaveData } from "../systems/SaveSystem";
+import {
+  completeDefeatedBoss,
+  getStageDefinition,
+  spawnStageBoss,
+  updateStageClock,
+} from "../systems/StageSystem";
 
 export const FIXED_STEP_MS = 1_000 / 60;
 
@@ -95,24 +101,59 @@ export class GameSession {
     if (!applyUpgrade(this.state, upgradeId)) return [];
 
     this.state.upgradeChoices = [];
-    return [{ type: "upgrade-applied", upgradeId }];
+    const events: SessionEvent[] = [{ type: "upgrade-applied", upgradeId }];
+    const bossId = this.state.stage.bossId;
+    if (bossId !== null && !this.state.enemies.some((enemy) => enemy.id === bossId)) {
+      events.push(...completeDefeatedBoss(this.state));
+    }
+    return events;
+  }
+
+  public advanceStage(): readonly SessionEvent[] {
+    if (this.state.status !== "shopping") return [];
+
+    const definition = getStageDefinition(this.state.stage.number + 1);
+    this.state.stage = {
+      number: definition.stageNumber,
+      mode: definition.mode,
+      phase: "survive",
+      elapsedMs: 0,
+      backgroundKey: definition.backgroundKey,
+      bossId: null,
+    };
+    this.state.status = "running";
+    this.state.spawnAccumulatorMs = 0;
+    this.state.player.position = {
+      x: GAME_CONFIG.logicalWidth / 2,
+      y: GAME_CONFIG.logicalHeight / 2,
+    };
+    this.state.player.lastMove = { x: 1, y: 0 };
+    this.state.enemies = [];
+    this.state.projectiles = [];
+    this.state.pickups = [];
+    this.accumulatedMs = 0;
+
+    return [{
+      type: "stage-started",
+      stageNumber: definition.stageNumber,
+      mode: definition.mode,
+    }];
   }
 
   private runFixedTick(actions: ActionState): SessionEvent[] {
     const events: SessionEvent[] = [];
+    const bossIdAtTickStart = this.state.stage.bossId;
 
     events.push(...updatePlayer(this.state, actions, FIXED_STEP_MS));
-    updateEnemySpawning(this.state, getSpawnProfile(this.state.elapsedMs), FIXED_STEP_MS, this.random);
+    updateEnemySpawning(
+      this.state,
+      getSpawnProfile(this.state.stage.elapsedMs, this.state.stage.number),
+      FIXED_STEP_MS,
+      this.random,
+    );
     events.push(...updateEnemies(this.state, FIXED_STEP_MS));
-
-    if (this.state.player.health <= 0) {
-      return [
-        ...events,
-        endRun(this.state, "lost", Math.min(GAME_CONFIG.runDurationMs, this.state.elapsedMs + FIXED_STEP_MS)),
-      ];
-    }
-
     events.push(...updateCombat(this.state, FIXED_STEP_MS));
+
     const pickupEvents = updatePickups(this.state);
     events.push(...pickupEvents);
     if (pickupEvents.some((event) => event.type === "level-up")) {
@@ -123,18 +164,24 @@ export class GameSession {
       );
     }
 
-    events.push(...updateExtraction(this.state, FIXED_STEP_MS));
-    if (this.state.status === "won" || this.state.status === "lost") return events;
-
     if (
-      this.state.status === "choosing-upgrade" &&
-      this.state.elapsedMs + FIXED_STEP_MS >= GAME_CONFIG.runDurationMs
+      bossIdAtTickStart !== null &&
+      pickupEvents.some(
+        (event) => event.type === "enemy-defeated" && event.enemyId === bossIdAtTickStart,
+      )
     ) {
-      events.push(endRun(this.state, "lost", GAME_CONFIG.runDurationMs));
-      return events;
+      events.push(...completeDefeatedBoss(this.state));
     }
 
-    this.state.elapsedMs += FIXED_STEP_MS;
+    if (updateStageClock(this.state, FIXED_STEP_MS)) {
+      events.push(...spawnStageBoss(this.state));
+    }
+
+    this.state.runElapsedMs += FIXED_STEP_MS;
+    if (this.state.player.health <= 0) {
+      events.push(...endRun(this.state));
+    }
+
     return events;
   }
 }
