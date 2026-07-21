@@ -11,7 +11,7 @@ const UPGRADE_LABELS: Readonly<Record<UpgradeId, string>> = {
   "rapid-fire": "연사 회로",
   "chain-lightning": "연쇄 전류",
   "piercing-core": "관통 코어",
-  "dash-drive": "돌진 구동기",
+  "dash-drive": "부스트 구동기",
   "pickup-field": "수집장",
   "shield-generator": "보호막 생성기",
   "bio-repair": "생체 수복",
