@@ -34,3 +34,13 @@
 
 - 프로덕션 빌드에는 Phaser 포함 청크가 500kB를 초과한다는 기존 Vite 경고가 남아 있습니다.
 - 미확인 수동 플레이테스트 항목은 완료로 처리하지 않았습니다.
+
+## Fix Review
+
+- `work/sdd/progress.md`의 기존 MVP Task 1~11 기록을 보존하고, `무한 스테이지 확장 (2026-07-21)` 섹션에 확장 Task 1~6의 커밋 범위와 검증 상태를 추가했습니다. Task 6 범위는 `9b21464..현재 수정 커밋`으로 기록했습니다.
+- `work/playtest-checklist.md`에서 Chrome headless 결과를 자동 브라우저 검증 항목으로 옮기고, 기기 표와 수동 사용자 흐름은 모두 미검증 상태로 유지했습니다.
+- 매니페스트 필수 PNG 수를 20개로 수정하고, 개발 서버를 외부 Chrome headless 검증을 위해 시작한 뒤 종료했다는 이력을 기록했습니다.
+- README의 연구 데이터 표현을 현재 보유 데이터와 해금 상태가 유지된다는 실제 동작으로 수정했습니다.
+- 체크리스트 작성일을 2026-07-21로 갱신했습니다.
+- 재검증: `npm.cmd run test:run`은 22개 파일·252개 테스트 통과, `npm.cmd run typecheck`와 `npm.cmd run build`는 통과했습니다. 빌드에는 Phaser 포함 청크의 500kB 초과 경고만 남았습니다.
+- `rg -n "4분|탈출구|runDurationMs|extractionOpenMs|필수 PNG 파일 7개|서버를 시작하지" README.md work/playtest-checklist.md work/sdd/progress.md src`는 일치 항목 없이 종료했고, `git diff --check`는 통과했습니다.
