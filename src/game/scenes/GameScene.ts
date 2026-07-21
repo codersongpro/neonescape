@@ -4,12 +4,14 @@ import type { GameSession } from "../../core/GameSession";
 import type { InputRouter } from "../../input/InputRouter";
 import type {
   ActionState,
+  CombatMode,
   DeepReadonly,
   EnemyState,
   PickupState,
   ProjectileState,
   RunState,
   SessionEvent,
+  StageBackgroundKey,
 } from "../../core/types";
 
 const IDLE_ACTIONS: ActionState = {
@@ -19,16 +21,38 @@ const IDLE_ACTIONS: ActionState = {
   upgradeChoice: null,
 };
 
-const ENEMY_TEXTURE_KEYS: Readonly<Record<EnemyState["type"], string>> = {
-  chaser: "enemy-chaser",
-  dasher: "enemy-dasher",
-  shooter: "enemy-shooter",
-  elite: "enemy-elite",
+const BACKGROUND_TEXTURE_KEYS: Readonly<Record<StageBackgroundKey, string>> = {
+  "lab-floor": "stage-lab-floor",
+  "neon-sky": "stage-neon-sky",
+  "rain-alley": "stage-rain-alley",
+  "asteroid-field": "stage-asteroid-field",
+  "robot-factory": "stage-robot-factory",
+  "enemy-fleet": "stage-enemy-fleet",
+};
+
+const ENEMY_TEXTURE_KEYS_BY_MODE: Readonly<
+  Record<CombatMode, Readonly<Record<EnemyState["type"], string>>>
+> = {
+  ground: {
+    chaser: "enemy-chaser",
+    dasher: "enemy-dasher",
+    shooter: "enemy-shooter",
+    elite: "enemy-elite",
+    "ground-boss": "enemy-ground-boss",
+    "flight-boss": "enemy-flight-boss",
+  },
+  flight: {
+    chaser: "enemy-flight-chaser",
+    dasher: "enemy-flight-dasher",
+    shooter: "enemy-flight-shooter",
+    elite: "enemy-flight-elite",
+    "ground-boss": "enemy-ground-boss",
+    "flight-boss": "enemy-flight-boss",
+  },
 };
 
 const WORLD_DEPTH = {
   floor: 0,
-  extraction: 10,
   pickups: 20,
   projectiles: 30,
   enemies: 40,
@@ -38,8 +62,8 @@ const WORLD_DEPTH = {
 export class GameScene extends Phaser.Scene {
   public static readonly KEY = "game";
 
+  private background?: Phaser.GameObjects.TileSprite;
   private playerSprite?: Phaser.GameObjects.Sprite;
-  private extractionSprite?: Phaser.GameObjects.Sprite;
   private enemySprites = new Map<string, Phaser.GameObjects.Sprite>();
   private projectileSprites = new Map<string, Phaser.GameObjects.Sprite>();
   private pickupSprites = new Map<string, Phaser.GameObjects.Sprite>();
@@ -47,7 +71,6 @@ export class GameScene extends Phaser.Scene {
   private enemyLayer?: Phaser.GameObjects.Container;
   private projectileLayer?: Phaser.GameObjects.Container;
   private pickupLayer?: Phaser.GameObjects.Container;
-  private extractionLayer?: Phaser.GameObjects.Container;
 
   public constructor(
     private readonly session: GameSession,
@@ -58,8 +81,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   public init(): void {
+    this.background = undefined;
     this.playerSprite = undefined;
-    this.extractionSprite = undefined;
     this.enemySprites.clear();
     this.projectileSprites.clear();
     this.pickupSprites.clear();
@@ -67,7 +90,6 @@ export class GameScene extends Phaser.Scene {
     this.enemyLayer = undefined;
     this.projectileLayer = undefined;
     this.pickupLayer = undefined;
-    this.extractionLayer = undefined;
   }
 
   public create(): void {
@@ -76,33 +98,65 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setScroll(0, 0);
     this.cameras.main.setZoom(1);
 
-    this.add
-      .tileSprite(0, 0, GAME_CONFIG.logicalWidth, GAME_CONFIG.logicalHeight, "facility-floor")
+    const initialState = this.session.getState();
+    this.background = this.add
+      .tileSprite(
+        0,
+        0,
+        GAME_CONFIG.logicalWidth,
+        GAME_CONFIG.logicalHeight,
+        BACKGROUND_TEXTURE_KEYS[initialState.stage.backgroundKey],
+      )
       .setOrigin(0)
       .setDepth(WORLD_DEPTH.floor);
 
-    this.extractionLayer = this.add.container(0, 0).setDepth(WORLD_DEPTH.extraction);
     this.pickupLayer = this.add.container(0, 0).setDepth(WORLD_DEPTH.pickups);
     this.projectileLayer = this.add.container(0, 0).setDepth(WORLD_DEPTH.projectiles);
     this.enemyLayer = this.add.container(0, 0).setDepth(WORLD_DEPTH.enemies);
     this.playerLayer = this.add.container(0, 0).setDepth(WORLD_DEPTH.player);
 
     this.createGeneratedTextures();
-    this.render(this.session.getState());
+    this.render(initialState);
   }
 
   public update(_time: number, delta: number): void {
     const events = this.session.step(delta, this.inputRouter?.read() ?? IDLE_ACTIONS);
     if (events.length > 0) this.onSessionEvents?.(events);
-    this.render(this.session.getState());
+    this.render(this.session.getState(), delta);
   }
 
-  private render(state: DeepReadonly<RunState>): void {
+  private render(state: DeepReadonly<RunState>, delta = 0): void {
+    this.syncBackground(state, delta);
     this.syncPlayer(state);
-    this.syncEnemies(state.enemies);
+    this.syncEnemies(state.enemies, state.stage.mode);
     this.syncProjectiles(state.projectiles);
     this.syncPickups(state.pickups);
-    this.syncExtraction(state);
+  }
+
+  private syncBackground(state: DeepReadonly<RunState>, delta: number): void {
+    const background = this.background;
+    if (background === undefined) return;
+
+    background.setTexture(BACKGROUND_TEXTURE_KEYS[state.stage.backgroundKey]);
+    background.setTint(this.getCycleTint(state.stage.number));
+    if (state.stage.mode === "flight") {
+      background.tilePositionY -= delta * this.getBackgroundScrollSpeed();
+    }
+  }
+
+  private getCycleTint(stageNumber: number): number {
+    const cycle = Math.floor((stageNumber - 1) / 6);
+    const intensity = Math.min(0.25, cycle * 0.04);
+    const green = Math.round(255 + (71 - 255) * intensity);
+    const blue = Math.round(255 + (111 - 255) * intensity);
+    return (0xff << 16) | (green << 8) | blue;
+  }
+
+  private getBackgroundScrollSpeed(): number {
+    return typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? 0.03
+      : 0.08;
   }
 
   private syncPlayer(state: DeepReadonly<RunState>): void {
@@ -112,34 +166,43 @@ export class GameScene extends Phaser.Scene {
     }
 
     const { lastMove, position } = state.player;
-    this.playerSprite.setPosition(position.x, position.y).setVisible(true);
+    const isFlight = state.stage.mode === "flight";
+    this.playerSprite
+      .setTexture(isFlight ? "ship-hull-tier-0" : "player-agent")
+      .setDisplaySize(isFlight ? 80 : 64, isFlight ? 80 : 64)
+      .setPosition(position.x, position.y)
+      .setVisible(true);
     if (lastMove.x !== 0 || lastMove.y !== 0) {
       this.playerSprite.setRotation(Phaser.Math.Angle.Between(0, 0, lastMove.x, lastMove.y));
     }
   }
 
-  private syncEnemies(enemies: readonly DeepReadonly<EnemyState>[]): void {
+  private syncEnemies(
+    enemies: readonly DeepReadonly<EnemyState>[],
+    mode: CombatMode,
+  ): void {
     const visibleIds = new Set<string>();
 
     for (const enemy of enemies) {
       visibleIds.add(enemy.id);
       let sprite = this.enemySprites.get(enemy.id);
+      const textureKey = ENEMY_TEXTURE_KEYS_BY_MODE[mode][enemy.type];
       if (sprite === undefined) {
-        sprite = this.add.sprite(0, 0, ENEMY_TEXTURE_KEYS[enemy.type]);
+        sprite = this.add.sprite(0, 0, textureKey);
         this.enemyLayer?.add(sprite);
         this.enemySprites.set(enemy.id, sprite);
       }
 
       const size = enemy.type === "elite" ? 76 : 56;
       sprite
-        .setTexture(ENEMY_TEXTURE_KEYS[enemy.type])
+        .setTexture(textureKey)
         .setDisplaySize(size, size)
         .setPosition(enemy.position.x, enemy.position.y)
         .setRotation(Phaser.Math.Angle.Between(0, 0, enemy.velocity.x, enemy.velocity.y))
         .setVisible(true);
     }
 
-    this.hideMissingSprites(this.enemySprites, visibleIds);
+    this.destroyMissingSprites(this.enemySprites, visibleIds);
   }
 
   private syncProjectiles(projectiles: readonly DeepReadonly<ProjectileState>[]): void {
@@ -161,7 +224,7 @@ export class GameScene extends Phaser.Scene {
         .setVisible(true);
     }
 
-    this.hideMissingSprites(this.projectileSprites, visibleIds);
+    this.destroyMissingSprites(this.projectileSprites, visibleIds);
   }
 
   private syncPickups(pickups: readonly DeepReadonly<PickupState>[]): void {
@@ -181,26 +244,17 @@ export class GameScene extends Phaser.Scene {
       sprite.setPosition(pickup.position.x, pickup.position.y).setVisible(true);
     }
 
-    this.hideMissingSprites(this.pickupSprites, visibleIds);
+    this.destroyMissingSprites(this.pickupSprites, visibleIds);
   }
 
-  private syncExtraction(state: DeepReadonly<RunState>): void {
-    if (this.extractionSprite === undefined) {
-      this.extractionSprite = this.add.sprite(0, 0, "extraction-gate").setDisplaySize(96, 96);
-      this.extractionLayer?.add(this.extractionSprite);
-    }
-
-    this.extractionSprite
-      .setPosition(state.extraction.position.x, state.extraction.position.y)
-      .setVisible(state.extraction.isOpen);
-  }
-
-  private hideMissingSprites(
-    sprites: ReadonlyMap<string, Phaser.GameObjects.Sprite>,
+  private destroyMissingSprites(
+    sprites: Map<string, Phaser.GameObjects.Sprite>,
     visibleIds: ReadonlySet<string>,
   ): void {
     for (const [id, sprite] of sprites) {
-      if (!visibleIds.has(id)) sprite.setVisible(false);
+      if (visibleIds.has(id)) continue;
+      sprite.destroy();
+      sprites.delete(id);
     }
   }
 

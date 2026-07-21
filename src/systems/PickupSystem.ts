@@ -6,7 +6,7 @@ export function updatePickups(state: RunState): SessionEvent[] {
   if (state.status !== "running") return [];
 
   const events = collectNearbyPickups(state);
-  createDropsForDefeatedEnemies(state);
+  events.push(...createDropsForDefeatedEnemies(state));
   return events;
 }
 
@@ -36,7 +36,8 @@ function collectNearbyPickups(state: RunState): SessionEvent[] {
   return events;
 }
 
-function createDropsForDefeatedEnemies(state: RunState): void {
+function createDropsForDefeatedEnemies(state: RunState): SessionEvent[] {
+  const events: SessionEvent[] = [];
   const survivors = [];
 
   for (const enemy of state.enemies) {
@@ -55,9 +56,11 @@ function createDropsForDefeatedEnemies(state: RunState): void {
     state.nextPickupId += 1;
     state.researchData += ENEMY_DEFINITIONS[enemy.type].researchValue;
     state.defeatedEnemies += 1;
+    events.push({ type: "enemy-defeated", enemyId: enemy.id });
   }
 
   state.enemies = survivors;
+  return events;
 }
 
 function squaredDistance(left: Vec2, right: Vec2): number {

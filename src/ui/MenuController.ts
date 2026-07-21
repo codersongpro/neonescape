@@ -1,6 +1,5 @@
 import type { DeepReadonly, RunResult, RunState, SessionEvent, UpgradeId } from "../core/types";
 import { UPGRADE_DEFINITIONS } from "../data/upgrades";
-import { calculateResearchReward } from "../systems/ExtractionSystem";
 import {
   LOCKED_UPGRADE_COSTS,
   type SaveData,
@@ -23,8 +22,6 @@ export interface StartViewModel {
 
 export interface ResultViewModel {
   result: RunResult;
-  earnedResearchData: number;
-  totalResearchData: number;
 }
 
 export interface MenuViewPort {
@@ -32,6 +29,7 @@ export interface MenuViewPort {
   showGameplay(): void;
   showUpgrade(choices: readonly UpgradeId[]): void;
   showPause(): void;
+  showStageShop(): void;
   showResult(model: ResultViewModel): void;
   showSaveWarning(message: string): void;
 }
@@ -42,6 +40,7 @@ export interface MenuActions {
   restart(saveData: SaveData): void;
   quit(): void;
   selectUpgrade(index: number): readonly SessionEvent[];
+  advanceStage(): readonly SessionEvent[];
   getState(): DeepReadonly<RunState>;
 }
 
@@ -51,6 +50,7 @@ export type MenuCommand =
   | { type: "restart" }
   | { type: "quit" }
   | { type: "select-upgrade"; index: number }
+  | { type: "continue-stage" }
   | { type: "unlock"; upgradeId: UpgradeId };
 
 export interface MenuControllerOptions {
@@ -60,7 +60,7 @@ export interface MenuControllerOptions {
   persist(saveData: SaveData): SaveWriteResult;
 }
 
-type MenuViewKey = "start" | "gameplay" | "upgrade" | "pause" | "result";
+type MenuViewKey = "start" | "gameplay" | "upgrade" | "pause" | "stage-shop" | "result";
 
 export class MenuController {
   private readonly view: MenuViewPort;
@@ -102,6 +102,9 @@ export class MenuController {
       case "select-upgrade":
         this.actions.selectUpgrade(event.index).forEach((sessionEvent) => this.handle(sessionEvent));
         return;
+      case "continue-stage":
+        this.actions.advanceStage().forEach((sessionEvent) => this.handle(sessionEvent));
+        return;
       case "unlock":
         this.unlockUpgrade(event.upgradeId);
         return;
@@ -109,7 +112,11 @@ export class MenuController {
         this.showUpgrade(this.actions.getState().upgradeChoices);
         return;
       case "upgrade-applied":
+      case "stage-started":
         this.showGameplay();
+        return;
+      case "shop-opened":
+        this.showStageShop();
         return;
       case "run-ended":
         this.handleRunEnded(event.result);
@@ -118,7 +125,9 @@ export class MenuController {
         this.view.showSaveWarning(event.message);
         return;
       case "player-hit":
-      case "extraction-opened":
+      case "enemy-defeated":
+      case "boss-spawned":
+      case "boss-defeated":
         return;
     }
   }
@@ -139,6 +148,9 @@ export class MenuController {
         return;
       case "pause":
         this.showPause();
+        return;
+      case "stage-shop":
+        this.showStageShop();
         return;
       case "result":
         if (this.lastResult !== undefined) this.showResult(this.lastResult);
@@ -164,18 +176,12 @@ export class MenuController {
     if (this.runEndedHandled) return;
     this.runEndedHandled = true;
 
-    const earnedResearchData = calculateResearchReward(result);
-    this.saveData.researchData = safeAdd(this.saveData.researchData, earnedResearchData);
     this.saveData.bestSurvivalMs = Math.max(this.saveData.bestSurvivalMs, result.elapsedMs);
     this.saveData.bestDefeatedEnemies = Math.max(
       this.saveData.bestDefeatedEnemies,
       result.defeatedEnemies,
     );
-    this.lastResult = {
-      result,
-      earnedResearchData,
-      totalResearchData: this.saveData.researchData,
-    };
+    this.lastResult = { result };
     this.showResult(this.lastResult);
     this.handleSaveResult(this.persist(cloneSave(this.saveData)));
   }
@@ -205,6 +211,7 @@ export class MenuController {
     if (!this.runStarted) return "start";
     if (state.status === "running") return "gameplay";
     if (state.status === "choosing-upgrade") return "upgrade";
+    if (state.status === "shopping") return "stage-shop";
     if (state.status === "paused") return "pause";
     return "result";
   }
@@ -227,6 +234,11 @@ export class MenuController {
   private showPause(): void {
     this.currentView = "pause";
     this.view.showPause();
+  }
+
+  private showStageShop(): void {
+    this.currentView = "stage-shop";
+    this.view.showStageShop();
   }
 
   private showResult(model: ResultViewModel): void {
@@ -252,11 +264,6 @@ export class MenuController {
       unlockCards,
     };
   }
-}
-
-function safeAdd(left: number, right: number): number {
-  const sum = left + right;
-  return Number.isSafeInteger(sum) && sum >= 0 ? sum : Number.MAX_SAFE_INTEGER;
 }
 
 function cloneSave(saveData: SaveData): SaveData {

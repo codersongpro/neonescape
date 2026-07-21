@@ -1,5 +1,5 @@
-import { GAME_CONFIG } from "../core/config";
 import type { DeepReadonly, RunState } from "../core/types";
+import { buildHudViewModel } from "./hudModel";
 
 export class HudController {
   public readonly element: HTMLElement;
@@ -7,9 +7,13 @@ export class HudController {
   private readonly health: HTMLElement;
   private readonly experience: HTMLElement;
   private readonly level: HTMLElement;
-  private readonly elapsed: HTMLElement;
+  private readonly stage: HTMLElement;
+  private readonly objective: HTMLElement;
   private readonly defeated: HTMLElement;
-  private readonly extraction: HTMLElement;
+  private readonly boss: HTMLElement;
+  private readonly bossName: HTMLElement;
+  private readonly bossHealth: HTMLElement;
+  private readonly bossFill: HTMLElement;
   private readonly pauseButton: HTMLButtonElement;
 
   constructor(private readonly onPause: () => void) {
@@ -22,17 +26,33 @@ export class HudController {
     this.health = this.createStat(stats, "체력");
     this.experience = this.createStat(stats, "경험치");
     this.level = this.createStat(stats, "레벨");
-    this.elapsed = this.createStat(stats, "시간");
+    this.stage = this.createStat(stats, "스테이지");
+    this.objective = this.createStat(stats, "목표");
     this.defeated = this.createStat(stats, "처치");
-    this.extraction = this.createStat(stats, "탈출");
+
+    this.boss = document.createElement("div");
+    this.boss.className = "hud-boss";
+    this.bossName = document.createElement("strong");
+    this.bossName.className = "hud-boss-name";
+    this.bossHealth = document.createElement("span");
+    this.bossHealth.className = "hud-boss-health";
+    const bossHeader = document.createElement("div");
+    bossHeader.className = "hud-boss-header";
+    bossHeader.append(this.bossName, this.bossHealth);
+    const bossBar = document.createElement("div");
+    bossBar.className = "hud-boss-bar";
+    this.bossFill = document.createElement("div");
+    this.bossFill.className = "hud-boss-fill";
+    bossBar.append(this.bossFill);
+    this.boss.append(bossHeader, bossBar);
 
     this.pauseButton = document.createElement("button");
     this.pauseButton.type = "button";
     this.pauseButton.className = "hud-pause-button";
-    this.pauseButton.textContent = "일시정지";
+    this.pauseButton.textContent = "일시 정지";
     this.pauseButton.addEventListener("click", this.onPause);
 
-    this.element.append(stats, this.pauseButton);
+    this.element.append(stats, this.boss, this.pauseButton);
     this.element.hidden = true;
   }
 
@@ -40,12 +60,19 @@ export class HudController {
     this.element.hidden = !visible;
     if (!visible) return;
 
-    this.health.textContent = `${Math.ceil(state.player.health)} / ${GAME_CONFIG.maxHealth}`;
-    this.experience.textContent = String(state.player.experience);
-    this.level.textContent = String(state.player.level);
-    this.elapsed.textContent = formatElapsedTime(state.elapsedMs);
-    this.defeated.textContent = String(state.defeatedEnemies);
-    this.extraction.textContent = state.extraction.isOpen ? "개방" : "봉쇄";
+    const model = buildHudViewModel(state);
+    this.health.textContent = model.health;
+    this.experience.textContent = model.experience;
+    this.level.textContent = model.level;
+    this.stage.textContent = model.stage;
+    this.objective.textContent = model.objective;
+    this.defeated.textContent = model.defeated;
+    this.boss.hidden = model.boss === undefined;
+    if (model.boss !== undefined) {
+      this.bossName.textContent = model.boss.name;
+      this.bossHealth.textContent = model.boss.health;
+      this.bossFill.style.width = `${model.boss.ratio * 100}%`;
+    }
   }
 
   destroy(): void {
@@ -65,11 +92,4 @@ export class HudController {
     container.append(item);
     return value;
   }
-}
-
-function formatElapsedTime(milliseconds: number): string {
-  const totalSeconds = Math.floor(milliseconds / 1_000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }

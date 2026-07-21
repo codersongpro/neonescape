@@ -50,7 +50,7 @@ export const UPGRADE_DEFINITIONS: Record<UpgradeId, UpgradeDefinition> = {
   "dash-drive": {
     id: "dash-drive",
     name: "긴급 추진기",
-    description: "돌진 재사용 대기시간이 15% 감소합니다.",
+    description: "부스트 재사용 대기시간이 15% 감소합니다.",
     maxStacks: 4,
     effect: { kind: "dash-cooldown", multiplier: 0.85 },
   },

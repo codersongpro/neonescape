@@ -21,12 +21,20 @@ function createUpgradeStacks(): Record<UpgradeId, number> {
 
 export function createInitialRunState(): RunState {
   return {
-    elapsedMs: 0,
+    runElapsedMs: 0,
     spawnAccumulatorMs: 0,
     nextEnemyId: 0,
     nextProjectileId: 0,
     nextPickupId: 0,
     status: "running",
+    stage: {
+      number: 1,
+      mode: "ground",
+      phase: "survive",
+      elapsedMs: 0,
+      backgroundKey: "lab-floor",
+      bossId: null,
+    },
     upgradeChoices: [],
     player: {
       position: {
@@ -62,11 +70,6 @@ export function createInitialRunState(): RunState {
     enemies: [],
     projectiles: [],
     pickups: [],
-    extraction: {
-      isOpen: false,
-      position: { x: GAME_CONFIG.logicalWidth - 56, y: GAME_CONFIG.logicalHeight / 2 },
-      dwellMs: 0,
-    },
     researchData: 0,
     defeatedEnemies: 0,
   };

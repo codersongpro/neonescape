@@ -44,6 +44,21 @@ function createHarness() {
 }
 
 describe("BootScene", () => {
+  it("does not load removed extraction assets", () => {
+    const { load, scene } = createHarness();
+
+    scene.preload();
+
+    expect(load.image).not.toHaveBeenCalledWith(
+      "extraction-gate",
+      "/assets/environment/extraction-gate.png",
+    );
+    expect(load.image).not.toHaveBeenCalledWith(
+      "facility-floor",
+      "/assets/environment/facility-floor.png",
+    );
+  });
+
   it("필수 에셋 실패 키를 전달하고 게임 장면을 시작하지 않는다", () => {
     const { events, load, scene, sceneManager } = createHarness();
     scene.init();

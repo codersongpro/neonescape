@@ -64,7 +64,8 @@ export interface PlayerState {
   combat: PlayerCombatStats;
 }
 
-export type EnemyType = "chaser" | "dasher" | "shooter" | "elite";
+export type RegularEnemyType = "chaser" | "dasher" | "shooter" | "elite";
+export type EnemyType = RegularEnemyType | "ground-boss" | "flight-boss";
 export type EnemyDashPhase = "telegraph" | "dashing" | "recovering";
 
 export interface EnemyState {
@@ -72,12 +73,14 @@ export interface EnemyState {
   position: Vec2;
   velocity: Vec2;
   health: number;
+  maxHealth: number;
   type: EnemyType;
   attackCooldownMs?: number;
   dashCooldownMs?: number;
   dashPhase?: EnemyDashPhase;
   dashPhaseRemainingMs?: number;
   dashDirection?: Vec2;
+  flightDirection?: -1 | 1;
 }
 
 export type ProjectileType = "player" | "enemy";
@@ -104,10 +107,37 @@ export interface PickupState {
   collected: boolean;
 }
 
-export interface ExtractionState {
-  isOpen: boolean;
-  position: Vec2;
-  dwellMs: number;
+export type CombatMode = "ground" | "flight";
+export type StagePhase = "survive" | "boss";
+export type StageBackgroundKey =
+  | "lab-floor"
+  | "neon-sky"
+  | "rain-alley"
+  | "asteroid-field"
+  | "robot-factory"
+  | "enemy-fleet";
+
+export interface StageState {
+  number: number;
+  mode: CombatMode;
+  phase: StagePhase;
+  elapsedMs: number;
+  backgroundKey: StageBackgroundKey;
+  bossId: string | null;
+}
+
+export interface StageDefinition {
+  stageNumber: number;
+  mode: CombatMode;
+  backgroundKey: StageBackgroundKey;
+  cycle: number;
+}
+
+export interface StageDifficulty {
+  enemyHealthMultiplier: number;
+  enemyDamageMultiplier: number;
+  spawnBudgetMultiplier: number;
+  bossHealth: number;
 }
 
 export type DeepReadonly<T> = T extends (...args: never[]) => unknown
@@ -119,27 +149,27 @@ export type DeepReadonly<T> = T extends (...args: never[]) => unknown
       : T;
 
 export interface RunState {
-  elapsedMs: number;
+  runElapsedMs: number;
   spawnAccumulatorMs: number;
   nextEnemyId: number;
   nextProjectileId: number;
   nextPickupId: number;
-  status: "running" | "choosing-upgrade" | "paused" | "won" | "lost";
+  status: "running" | "choosing-upgrade" | "shopping" | "paused" | "lost";
+  stage: StageState;
   upgradeChoices: UpgradeId[];
   player: PlayerState;
   enemies: EnemyState[];
   projectiles: ProjectileState[];
   pickups: PickupState[];
-  extraction: ExtractionState;
   researchData: number;
   defeatedEnemies: number;
 }
 
 export interface RunResult {
-  status: "won" | "lost";
+  status: "lost";
+  stageNumber: number;
   elapsedMs: number;
   defeatedEnemies: number;
-  researchData: number;
 }
 
 export interface SaveWarningEvent {
@@ -151,7 +181,11 @@ export type SessionEvent =
   | { type: "player-hit"; damage: number; health: number }
   | { type: "level-up"; level: number }
   | { type: "upgrade-applied"; upgradeId: UpgradeId }
-  | { type: "extraction-opened" }
+  | { type: "enemy-defeated"; enemyId: string }
+  | { type: "stage-started"; stageNumber: number; mode: CombatMode }
+  | { type: "boss-spawned"; enemyId: string; mode: CombatMode }
+  | { type: "boss-defeated"; enemyId: string; mode: CombatMode }
+  | { type: "shop-opened" }
   | { type: "run-ended"; result: RunResult }
   | SaveWarningEvent;
 

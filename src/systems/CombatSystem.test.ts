@@ -4,7 +4,7 @@ import type { EnemyState, ProjectileState } from "../core/types";
 import { updateCombat } from "./CombatSystem";
 
 function enemy(id: string, x: number, y: number, health = 100): EnemyState {
-  return { id, type: "chaser", position: { x, y }, velocity: { x: 0, y: 0 }, health };
+  return { id, type: "chaser", position: { x, y }, velocity: { x: 0, y: 0 }, health, maxHealth: health };
 }
 
 function playerProjectile(overrides: Partial<ProjectileState> = {}): ProjectileState {

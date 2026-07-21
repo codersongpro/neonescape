@@ -18,7 +18,7 @@ describe("ProgressionSystem", () => {
     "shield-generator",
     "bio-repair",
   ];
-  const nonChoosingStatuses = ["paused", "won", "lost", "running"] as const;
+  const nonChoosingStatuses = ["paused", "shopping", "lost", "running"] as const;
 
   it("필요 경험치를 넘기면 초과분을 보존하고 강화 선택 상태로 전환한다", () => {
     const state = createInitialRunState();

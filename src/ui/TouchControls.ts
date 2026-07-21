@@ -21,7 +21,7 @@ export class TouchControls {
     this.dashButton = document.createElement("button");
     this.dashButton.type = "button";
     this.dashButton.className = "touch-dash";
-    this.dashButton.textContent = "돌진";
+    this.dashButton.textContent = "부스트";
 
     this.joystick.addEventListener("pointerdown", this.handleJoystickDown);
     this.joystick.addEventListener("pointermove", this.handleJoystickMove);
