@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { GAME_CONFIG } from "../../core/config";
 import type { GameSession } from "../../core/GameSession";
 import { createInitialRunState } from "../../core/state";
+import type { RunState } from "../../core/types";
 import type { InputRouter } from "../../input/InputRouter";
 
 vi.mock("phaser", () => {
@@ -50,18 +52,39 @@ describe("GameScene input", () => {
   });
 });
 
-function createChainableSprite(): Record<string, unknown> {
-  const sprite: Record<string, unknown> = {};
-  for (const method of [
-    "setDisplaySize",
-    "setPosition",
-    "setVisible",
-    "setRotation",
-    "setTexture",
-  ]) {
-    sprite[method] = vi.fn(() => sprite);
-  }
+interface ChainableSprite {
+  setDisplaySize: ReturnType<typeof vi.fn>;
+  setPosition: ReturnType<typeof vi.fn>;
+  setVisible: ReturnType<typeof vi.fn>;
+  setRotation: ReturnType<typeof vi.fn>;
+  setTexture: ReturnType<typeof vi.fn>;
+}
+
+interface ChainableTileSprite {
+  tilePositionY: number;
+  setDepth: ReturnType<typeof vi.fn>;
+  setOrigin: ReturnType<typeof vi.fn>;
+  setTexture: ReturnType<typeof vi.fn>;
+  setTint: ReturnType<typeof vi.fn>;
+}
+
+function createChainableSprite(): ChainableSprite {
+  const sprite = {} as ChainableSprite;
+  sprite.setDisplaySize = vi.fn(() => sprite);
+  sprite.setPosition = vi.fn(() => sprite);
+  sprite.setVisible = vi.fn(() => sprite);
+  sprite.setRotation = vi.fn(() => sprite);
+  sprite.setTexture = vi.fn(() => sprite);
   return sprite;
+}
+
+function createChainableTileSprite(): ChainableTileSprite {
+  const tileSprite = { tilePositionY: 0 } as ChainableTileSprite;
+  tileSprite.setDepth = vi.fn(() => tileSprite);
+  tileSprite.setOrigin = vi.fn(() => tileSprite);
+  tileSprite.setTexture = vi.fn(() => tileSprite);
+  tileSprite.setTint = vi.fn(() => tileSprite);
+  return tileSprite;
 }
 
 describe("GameScene lifecycle", () => {
@@ -111,8 +134,11 @@ describe("GameScene lifecycle", () => {
     });
     const tileSprite = vi.fn(() => {
       const tile = {
+        tilePositionY: 0,
         setOrigin: vi.fn(() => tile),
         setDepth: vi.fn(() => tile),
+        setTexture: vi.fn(() => tile),
+        setTint: vi.fn(() => tile),
       };
       return tile;
     });
@@ -130,14 +156,129 @@ describe("GameScene lifecycle", () => {
     });
 
     scene.create();
-    expect(sprite).toHaveBeenCalledTimes(5);
+    expect(sprite).toHaveBeenCalledTimes(4);
 
     scene.init();
     scene.create();
 
-    expect(sprite).toHaveBeenCalledTimes(10);
-    expect(container).toHaveBeenCalledTimes(10);
+    expect(sprite).toHaveBeenCalledTimes(8);
+    expect(container).toHaveBeenCalledTimes(8);
     expect(session.getState()).toBe(state);
     expect(session.step).not.toHaveBeenCalled();
+  });
+});
+
+describe("GameScene stage rendering", () => {
+  it("switches the existing player, chaser, and background between ground and flight assets", () => {
+    const state = createInitialRunState();
+    state.enemies.push({
+      id: "enemy-1",
+      type: "chaser",
+      position: { x: 100, y: 100 },
+      velocity: { x: 1, y: 0 },
+      health: 10,
+      maxHealth: 10,
+    });
+    const session = {
+      getState: vi.fn(() => state),
+      step: vi.fn(),
+    } as unknown as GameSession;
+    const scene = new GameScene(session);
+    const sprites: ChainableSprite[] = [];
+    const sprite = vi.fn(() => {
+      const nextSprite = createChainableSprite();
+      sprites.push(nextSprite);
+      return nextSprite;
+    });
+    const tile = createChainableTileSprite();
+    const tileSprite = vi.fn(() => tile);
+    const container = vi.fn(() => {
+      const layer = {
+        add: vi.fn(),
+        setDepth: vi.fn(() => layer),
+      };
+      return layer;
+    });
+
+    Object.assign(scene, {
+      add: { container, sprite, tileSprite },
+      cameras: {
+        main: {
+          setBounds: vi.fn(),
+          setViewport: vi.fn(),
+          setScroll: vi.fn(),
+          setZoom: vi.fn(),
+        },
+      },
+      textures: { exists: () => true },
+    });
+
+    scene.create();
+
+    expect(tileSprite).toHaveBeenCalledWith(
+      0,
+      0,
+      GAME_CONFIG.logicalWidth,
+      GAME_CONFIG.logicalHeight,
+      "stage-lab-floor",
+    );
+    expect(sprites).toHaveLength(2);
+    expect(sprites[0]?.setTexture).toHaveBeenLastCalledWith("player-agent");
+    expect(sprites[0]?.setDisplaySize).toHaveBeenLastCalledWith(64, 64);
+    expect(sprites[1]?.setTexture).toHaveBeenLastCalledWith("enemy-chaser");
+
+    state.stage.mode = "flight";
+    state.stage.backgroundKey = "neon-sky";
+    (scene as unknown as { render: (nextState: RunState) => void }).render(state);
+
+    expect(sprites).toHaveLength(2);
+    expect(tile.setTexture).toHaveBeenLastCalledWith("stage-neon-sky");
+    expect(sprites[0]?.setTexture).toHaveBeenLastCalledWith("ship-hull-tier-0");
+    expect(sprites[0]?.setDisplaySize).toHaveBeenLastCalledWith(80, 80);
+    expect(sprites[1]?.setTexture).toHaveBeenLastCalledWith("enemy-flight-chaser");
+  });
+
+  it("scrolls only flight backgrounds and caps the cycle tint intensity", () => {
+    const state = createInitialRunState();
+    state.stage.mode = "flight";
+    state.stage.backgroundKey = "neon-sky";
+    state.stage.number = 43;
+    const session = {
+      getState: vi.fn(() => state),
+      step: vi.fn(() => []),
+    } as unknown as GameSession;
+    const scene = new GameScene(session);
+    const tile = createChainableTileSprite();
+
+    Object.assign(scene, {
+      add: {
+        container: vi.fn(() => {
+          const layer = { add: vi.fn(), setDepth: vi.fn(() => layer) };
+          return layer;
+        }),
+        sprite: vi.fn(() => createChainableSprite()),
+        tileSprite: vi.fn(() => tile),
+      },
+      cameras: {
+        main: {
+          setBounds: vi.fn(),
+          setViewport: vi.fn(),
+          setScroll: vi.fn(),
+          setZoom: vi.fn(),
+        },
+      },
+      textures: { exists: () => true },
+    });
+
+    scene.create();
+    scene.update(0, 100);
+
+    expect(tile.tilePositionY).toBe(-8);
+    expect(tile.setTint).toHaveBeenLastCalledWith(0xffd1db);
+
+    state.stage.mode = "ground";
+    scene.update(0, 100);
+
+    expect(tile.tilePositionY).toBe(-8);
   });
 });
