@@ -40,9 +40,13 @@ export function getDifficulty(stageNumber: number): StageDifficulty {
   };
 }
 
-export function updateStageClock(state: RunState, deltaMs: number): boolean {
+export function updateStageClock(
+  state: RunState,
+  deltaMs: number,
+  tickStartedRunning = state.status === "running",
+): boolean {
   if (
-    state.status !== "running" ||
+    !tickStartedRunning ||
     state.stage.phase !== "survive" ||
     !Number.isFinite(deltaMs) ||
     deltaMs <= 0
@@ -63,9 +67,12 @@ export function updateStageClock(state: RunState, deltaMs: number): boolean {
   return true;
 }
 
-export function spawnStageBoss(state: RunState): SessionEvent[] {
+export function spawnStageBoss(
+  state: RunState,
+  tickStartedRunning = state.status === "running",
+): SessionEvent[] {
   if (
-    state.status !== "running" ||
+    !tickStartedRunning ||
     state.stage.phase !== "boss" ||
     state.stage.bossId !== null
   ) {

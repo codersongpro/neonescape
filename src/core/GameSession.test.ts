@@ -35,7 +35,10 @@ function getMutableState(session: GameSession): RunState {
   return session.getState() as RunState;
 }
 
-function stepTicks(session: GameSession, count: number): readonly (readonly unknown[])[] {
+function stepTicks(
+  session: GameSession,
+  count: number,
+): readonly ReturnType<GameSession["step"]>[] {
   return Array.from({ length: count }, () => session.step(FIXED_STEP_MS, NO_ACTIONS));
 }
 
@@ -87,6 +90,96 @@ describe("GameSession", () => {
     expect(session.getState().stage.elapsedMs).toBeCloseTo(FIXED_STEP_MS * 6);
   });
 
+  it("다섯 틱 입력의 첫 틱에 레벨업하면 이벤트를 유지하고 한 틱 뒤 중단한다", () => {
+    const session = createSession();
+    const state = getMutableState(session);
+    state.player.experience = 9;
+    state.pickups = [{
+      id: "batched-level-up",
+      position: { ...state.player.position },
+      experienceValue: 1,
+      collected: false,
+    }];
+
+    const events = session.step(FIXED_STEP_MS * 5, NO_ACTIONS);
+
+    expect(events).toEqual([{ type: "level-up", level: 2 }]);
+    expect(session.getState().status).toBe("choosing-upgrade");
+    expect(session.getState().runElapsedMs).toBe(FIXED_STEP_MS);
+    expect(session.getState().stage.elapsedMs).toBe(FIXED_STEP_MS);
+
+    expect(session.selectUpgrade(0)).toEqual([
+      { type: "upgrade-applied", upgradeId: "overcharge" },
+    ]);
+    session.step(FIXED_STEP_MS / 2, NO_ACTIONS);
+    expect(session.getState().runElapsedMs).toBe(FIXED_STEP_MS);
+    expect(session.getState().stage.elapsedMs).toBe(FIXED_STEP_MS);
+  });
+
+  it("120초 경계의 레벨업 전환 틱에도 스테이지 시간을 반영하고 보스를 생성한다", () => {
+    const session = createSession();
+    const state = getMutableState(session);
+    state.stage.elapsedMs = GAME_CONFIG.stageDurationMs - FIXED_STEP_MS;
+    state.player.experience = 9;
+    state.pickups = [{
+      id: "boundary-level-up",
+      position: { ...state.player.position },
+      experienceValue: 1,
+      collected: false,
+    }];
+
+    const events = session.step(FIXED_STEP_MS, NO_ACTIONS);
+
+    expect(events.map((event) => event.type)).toEqual(["level-up", "boss-spawned"]);
+    expect(session.getState().status).toBe("choosing-upgrade");
+    expect(session.getState().stage.elapsedMs).toBe(GAME_CONFIG.stageDurationMs);
+    expect(session.getState().stage.phase).toBe("boss");
+    expect(session.getState().stage.bossId).toBe("boss-0");
+  });
+
+  it("다섯 틱 입력의 첫 틱에 보스를 완료하면 이벤트 순서를 유지하고 한 틱 뒤 중단한다", () => {
+    const session = createSession();
+    const state = getMutableState(session);
+    state.stage.phase = "boss";
+    state.stage.bossId = "batched-boss";
+    state.enemies = [enemy("batched-boss", 0, "ground-boss")];
+
+    const events = session.step(FIXED_STEP_MS * 5, NO_ACTIONS);
+
+    expect(events.map((event) => event.type)).toEqual([
+      "enemy-defeated",
+      "boss-defeated",
+      "shop-opened",
+    ]);
+    expect(session.getState().status).toBe("shopping");
+    expect(session.getState().runElapsedMs).toBe(FIXED_STEP_MS);
+
+    expect(session.advanceStage()).toEqual([
+      { type: "stage-started", stageNumber: 2, mode: "flight" },
+    ]);
+    session.step(FIXED_STEP_MS / 2, NO_ACTIONS);
+    expect(session.getState().runElapsedMs).toBe(FIXED_STEP_MS);
+    expect(session.getState().stage.elapsedMs).toBe(0);
+  });
+
+  it("다섯 틱 입력의 첫 틱에 패배하면 run-ended를 한 번만 반환하고 한 틱 뒤 중단한다", () => {
+    const session = createSession();
+    getMutableState(session).player.health = 0;
+
+    const events = session.step(FIXED_STEP_MS * 5, NO_ACTIONS);
+
+    expect(events.filter((event) => event.type === "run-ended")).toHaveLength(1);
+    expect(session.getState().status).toBe("lost");
+    expect(session.getState().runElapsedMs).toBe(FIXED_STEP_MS);
+    expect(session.getState().stage.elapsedMs).toBe(FIXED_STEP_MS);
+    expect(session.step(FIXED_STEP_MS, NO_ACTIONS)).toEqual([]);
+
+    session.restart();
+    session.step(FIXED_STEP_MS / 2, NO_ACTIONS);
+    expect(session.getState().runElapsedMs).toBe(0);
+    expect(session.getState().stage.elapsedMs).toBe(0);
+  });
+
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1])(
     "비정상 실시간 입력 %s는 누적 시간과 상태를 바꾸지 않는다",
     (realDeltaMs) => {
@@ -132,7 +225,14 @@ describe("GameSession", () => {
 
     expect(levelUpEvents).toEqual([{ type: "level-up", level: 2 }]);
     expect(session.getState().status).toBe("choosing-upgrade");
+    expect(session.getState().runElapsedMs).toBe(FIXED_STEP_MS);
+    expect(session.getState().stage.elapsedMs).toBe(FIXED_STEP_MS);
     expect(session.getState().upgradeChoices).toEqual(["overcharge", "rapid-fire", "dash-drive"]);
+
+    expect(session.step(FIXED_STEP_MS, NO_ACTIONS)).toEqual([]);
+    expect(session.getState().runElapsedMs).toBe(FIXED_STEP_MS);
+    expect(session.getState().stage.elapsedMs).toBe(FIXED_STEP_MS);
+
     expect(session.selectUpgrade(2)).toEqual([
       { type: "upgrade-applied", upgradeId: "dash-drive" },
     ]);

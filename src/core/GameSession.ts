@@ -173,8 +173,8 @@ export class GameSession {
       events.push(...completeDefeatedBoss(this.state));
     }
 
-    if (updateStageClock(this.state, FIXED_STEP_MS)) {
-      events.push(...spawnStageBoss(this.state));
+    if (updateStageClock(this.state, FIXED_STEP_MS, true)) {
+      events.push(...spawnStageBoss(this.state, true));
     }
 
     this.state.runElapsedMs += FIXED_STEP_MS;

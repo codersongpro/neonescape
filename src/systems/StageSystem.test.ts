@@ -141,6 +141,15 @@ describe("updateStageClock", () => {
     expect(state).toEqual(before);
   });
 
+  it("running에서 시작한 틱은 호출 시 choosing-upgrade여도 스테이지 시간에 포함한다", () => {
+    const state = createInitialRunState();
+    state.status = "choosing-upgrade";
+
+    expect(updateStageClock(state, 16.67, true)).toBe(false);
+    expect(state.stage.elapsedMs).toBeCloseTo(16.67);
+    expect(state.stage.phase).toBe("survive");
+  });
+
   it("boss 단계에서는 스테이지 시간을 바꾸지 않는다", () => {
     const state = createInitialRunState();
     state.stage.phase = "boss";
@@ -216,6 +225,17 @@ describe("spawnStageBoss", () => {
       expect(spawnStageBoss(state)).toEqual([]);
       expect(state).toEqual(before);
     }
+  });
+
+  it("running에서 시작한 틱은 호출 시 choosing-upgrade여도 보스를 생성한다", () => {
+    const state = createInitialRunState();
+    state.stage.phase = "boss";
+    state.status = "choosing-upgrade";
+
+    expect(spawnStageBoss(state, true)).toEqual([
+      { type: "boss-spawned", enemyId: "boss-0", mode: "ground" },
+    ]);
+    expect(state.stage.bossId).toBe("boss-0");
   });
 });
 
