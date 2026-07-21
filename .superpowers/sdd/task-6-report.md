@@ -44,3 +44,4 @@
 - 체크리스트 작성일을 2026-07-21로 갱신했습니다.
 - 재검증: `npm.cmd run test:run`은 22개 파일·252개 테스트 통과, `npm.cmd run typecheck`와 `npm.cmd run build`는 통과했습니다. 빌드에는 Phaser 포함 청크의 500kB 초과 경고만 남았습니다.
 - `rg -n "4분|탈출구|runDurationMs|extractionOpenMs|필수 PNG 파일 7개|서버를 시작하지" README.md work/playtest-checklist.md work/sdd/progress.md src`는 일치 항목 없이 종료했고, `git diff --check`는 통과했습니다.
+- Task 6 범위의 임시 표기 `현재 수정 커밋`을 실제 검증·문서 수정 커밋 `2a54c7c`로 고정했습니다.
