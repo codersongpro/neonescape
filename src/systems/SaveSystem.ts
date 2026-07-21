@@ -1,4 +1,3 @@
-import { GAME_CONFIG } from "../core/config";
 import type { SaveWarningEvent, UpgradeId } from "../core/types";
 
 export const SAVE_KEY = "neon-escape.save.v1";
@@ -119,11 +118,7 @@ function normalizeSave(value: unknown): SaveData {
     schemaVersion: SAVE_SCHEMA_VERSION,
     researchData: getNonNegativeSafeInteger(value.researchData, defaults.researchData),
     unlockedUpgradeIds: normalizeUpgradeIds(value.unlockedUpgradeIds),
-    bestSurvivalMs: getBoundedSafeInteger(
-      value.bestSurvivalMs,
-      defaults.bestSurvivalMs,
-      GAME_CONFIG.runDurationMs,
-    ),
+    bestSurvivalMs: getNonNegativeSafeInteger(value.bestSurvivalMs, defaults.bestSurvivalMs),
     bestDefeatedEnemies: getNonNegativeSafeInteger(
       value.bestDefeatedEnemies,
       defaults.bestDefeatedEnemies,
@@ -164,15 +159,6 @@ function normalizeUpgradeIds(value: unknown): UpgradeId[] {
 
 function getNonNegativeSafeInteger(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
-}
-
-function getBoundedSafeInteger(value: unknown, fallback: number, maximum: number): number {
-  return typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value >= 0 &&
-    value <= maximum
-    ? value
-    : fallback;
 }
 
 function getVolume(value: unknown, fallback: number): number {

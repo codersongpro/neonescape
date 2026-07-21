@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { GAME_CONFIG } from "../core/config";
 import {
   DEFAULT_SAVE,
   INITIAL_UNLOCKED_UPGRADE_IDS,
@@ -177,14 +176,14 @@ describe("loadSave", () => {
     },
   );
 
-  it.each([0, GAME_CONFIG.runDurationMs])(
+  it.each([0, Number.MAX_SAFE_INTEGER])(
     "최고 생존 시간 %s ms는 허용 경계값이다",
     (bestSurvivalMs) => {
       expect(loadStoredSave({ bestSurvivalMs }).bestSurvivalMs).toBe(bestSurvivalMs);
     },
   );
 
-  it.each([0.5, -1, GAME_CONFIG.runDurationMs + 1, Number.MAX_SAFE_INTEGER, Number.MAX_VALUE])(
+  it.each([0.5, -1, Number.MAX_SAFE_INTEGER + 1, Number.MAX_VALUE])(
     "최고 생존 시간 %s ms는 허용 범위를 벗어나면 기본값으로 복구한다",
     (bestSurvivalMs) => {
       expect(loadStoredSave({ bestSurvivalMs }).bestSurvivalMs).toBe(
@@ -243,7 +242,7 @@ describe("writeSave", () => {
       schemaVersion: 1,
       researchData: 1.5,
       unlockedUpgradeIds: [...INITIAL_UNLOCKED_UPGRADE_IDS],
-      bestSurvivalMs: GAME_CONFIG.runDurationMs + 1,
+      bestSurvivalMs: Number.MAX_SAFE_INTEGER + 1,
       bestDefeatedEnemies: Number.MAX_SAFE_INTEGER + 1,
       settings: { volume: 0.5, muted: false, screenShake: true },
     });
