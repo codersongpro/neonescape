@@ -437,7 +437,7 @@ describe("GameSession", () => {
     expect(session.getState().status).toBe("running");
   });
 
-  it("체력이 0인 틱을 전체 시간에 포함하고 현재 값을 복사한 패배 이벤트를 한 번만 반환한다", () => {
+  it("체력이 0인 틱을 전체 시간에 포함하고 정수 시간의 패배 이벤트를 한 번만 반환한다", () => {
     const session = createSession();
     const state = getMutableState(session);
     state.stage.number = 3;
@@ -454,7 +454,7 @@ describe("GameSession", () => {
       result: {
         status: "lost",
         stageNumber: 3,
-        elapsedMs: 1_250 + FIXED_STEP_MS,
+        elapsedMs: Math.floor(1_250 + FIXED_STEP_MS),
         defeatedEnemies: 7,
       },
     });
