@@ -4,7 +4,7 @@ import type { EnemyState, PickupState } from "../core/types";
 import { updatePickups } from "./PickupSystem";
 
 function defeatedEnemy(id: string, type: EnemyState["type"], x: number, y: number): EnemyState {
-  return { id, type, position: { x, y }, velocity: { x: 0, y: 0 }, health: 0 };
+  return { id, type, position: { x, y }, velocity: { x: 0, y: 0 }, health: 0, maxHealth: 0 };
 }
 
 function pickup(id: string, x: number, y: number, experienceValue = 1): PickupState {

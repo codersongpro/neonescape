@@ -24,6 +24,8 @@ const ENEMY_TEXTURE_KEYS: Readonly<Record<EnemyState["type"], string>> = {
   dasher: "enemy-dasher",
   shooter: "enemy-shooter",
   elite: "enemy-elite",
+  "ground-boss": "enemy-elite",
+  "flight-boss": "enemy-elite",
 };
 
 const WORLD_DEPTH = {

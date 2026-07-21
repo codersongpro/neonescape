@@ -73,6 +73,7 @@ describe("GameScene lifecycle", () => {
       position: { x: 100, y: 100 },
       velocity: { x: 0, y: 0 },
       health: 10,
+      maxHealth: 10,
     });
     state.projectiles.push({
       id: "projectile-1",
