@@ -27,6 +27,7 @@ export const FIXED_STEP_MS = 1_000 / 60;
 
 export class GameSession {
   private accumulatedMs = 0;
+  private pendingBossDefeatId: string | null = null;
   private readonly random: RandomSource;
   private unlockedUpgradeIds: UpgradeId[];
   private state: RunState;
@@ -90,6 +91,7 @@ export class GameSession {
     }
     this.state = createInitialRunState();
     this.accumulatedMs = 0;
+    this.pendingBossDefeatId = null;
   }
 
   public selectUpgrade(index: number): readonly SessionEvent[] {
@@ -102,10 +104,7 @@ export class GameSession {
 
     this.state.upgradeChoices = [];
     const events: SessionEvent[] = [{ type: "upgrade-applied", upgradeId }];
-    const bossId = this.state.stage.bossId;
-    if (bossId !== null && !this.state.enemies.some((enemy) => enemy.id === bossId)) {
-      events.push(...completeDefeatedBoss(this.state));
-    }
+    events.push(...this.completePendingBossDefeat());
     return events;
   }
 
@@ -132,6 +131,7 @@ export class GameSession {
     this.state.projectiles = [];
     this.state.pickups = [];
     this.accumulatedMs = 0;
+    this.pendingBossDefeatId = null;
 
     return [{
       type: "stage-started",
@@ -164,13 +164,13 @@ export class GameSession {
       );
     }
 
-    if (
-      bossIdAtTickStart !== null &&
-      pickupEvents.some(
-        (event) => event.type === "enemy-defeated" && event.enemyId === bossIdAtTickStart,
-      )
-    ) {
-      events.push(...completeDefeatedBoss(this.state));
+    const bossDefeatEvent = pickupEvents.find(
+      (event) =>
+        event.type === "enemy-defeated" && event.enemyId === bossIdAtTickStart,
+    );
+    if (bossDefeatEvent?.type === "enemy-defeated") {
+      this.pendingBossDefeatId = bossDefeatEvent.enemyId;
+      events.push(...this.completePendingBossDefeat());
     }
 
     if (updateStageClock(this.state, FIXED_STEP_MS, true)) {
@@ -182,6 +182,22 @@ export class GameSession {
       events.push(...endRun(this.state));
     }
 
+    return events;
+  }
+
+  private completePendingBossDefeat(): SessionEvent[] {
+    const pendingBossDefeatId = this.pendingBossDefeatId;
+    if (pendingBossDefeatId === null) return [];
+
+    if (this.state.stage.bossId !== pendingBossDefeatId) {
+      this.pendingBossDefeatId = null;
+      return [];
+    }
+
+    const events = completeDefeatedBoss(this.state);
+    if (events.some((event) => event.type === "boss-defeated")) {
+      this.pendingBossDefeatId = null;
+    }
     return events;
   }
 }

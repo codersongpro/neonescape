@@ -70,6 +70,26 @@ function playerProjectile(id: string): ProjectileState {
   };
 }
 
+function triggerBossDefeatWithLevelUp(session: GameSession, bossId: string): void {
+  const state = getMutableState(session);
+  state.stage.phase = "boss";
+  state.stage.bossId = bossId;
+  state.enemies = [enemy(bossId, 0, "ground-boss")];
+  state.player.experience = 9;
+  state.pickups = [{
+    id: `${bossId}-level-up`,
+    position: { ...state.player.position },
+    experienceValue: 1,
+    collected: false,
+  }];
+
+  expect(session.step(FIXED_STEP_MS, NO_ACTIONS).map((event) => event.type)).toEqual([
+    "level-up",
+    "enemy-defeated",
+  ]);
+  expect(session.getState().status).toBe("choosing-upgrade");
+}
+
 describe("GameSession", () => {
   it("고정 틱 하나를 처리하면 전체 시간과 스테이지 시간이 정확히 1000/60ms 진행된다", () => {
     const session = createSession();
@@ -339,6 +359,82 @@ describe("GameSession", () => {
       "shop-opened",
     ]);
     expect(session.getState().status).toBe("shopping");
+  });
+
+  it("matching enemy-defeated 이벤트가 없으면 보스 배열 부재만으로 상점을 열지 않는다", () => {
+    const session = createSession();
+    const state = getMutableState(session);
+    state.status = "choosing-upgrade";
+    state.upgradeChoices = ["overcharge"];
+    state.stage.phase = "boss";
+    state.stage.bossId = "boss-without-event";
+    state.enemies = [];
+
+    expect(session.selectUpgrade(0)).toEqual([
+      { type: "upgrade-applied", upgradeId: "overcharge" },
+    ]);
+    expect(session.getState().status).toBe("running");
+    expect(session.getState().stage.bossId).toBe("boss-without-event");
+  });
+
+  it("pending 보스 ID가 현재 bossId와 다르면 버리고 이후에도 상점을 열지 않는다", () => {
+    const session = createSession();
+    triggerBossDefeatWithLevelUp(session, "boss-stale");
+    const state = getMutableState(session);
+    state.stage.bossId = "boss-current";
+
+    expect(session.selectUpgrade(0)).toEqual([
+      { type: "upgrade-applied", upgradeId: "overcharge" },
+    ]);
+    expect(session.getState().status).toBe("running");
+    expect(session.getState().stage.bossId).toBe("boss-current");
+
+    state.status = "choosing-upgrade";
+    state.upgradeChoices = ["rapid-fire"];
+    state.stage.bossId = "boss-stale";
+    expect(session.selectUpgrade(0)).toEqual([
+      { type: "upgrade-applied", upgradeId: "rapid-fire" },
+    ]);
+    expect(session.getState().status).toBe("running");
+  });
+
+  it("restart는 이전 실행의 pending 보스 처치를 다음 실행으로 넘기지 않는다", () => {
+    const session = createSession();
+    triggerBossDefeatWithLevelUp(session, "boss-before-restart");
+
+    session.restart();
+    const state = getMutableState(session);
+    state.status = "choosing-upgrade";
+    state.upgradeChoices = ["overcharge"];
+    state.stage.phase = "boss";
+    state.stage.bossId = "boss-before-restart";
+    state.enemies = [];
+
+    expect(session.selectUpgrade(0)).toEqual([
+      { type: "upgrade-applied", upgradeId: "overcharge" },
+    ]);
+    expect(session.getState().status).toBe("running");
+  });
+
+  it("advanceStage는 이전 스테이지의 pending 보스 처치를 다음 스테이지로 넘기지 않는다", () => {
+    const session = createSession();
+    triggerBossDefeatWithLevelUp(session, "boss-before-advance");
+    getMutableState(session).status = "shopping";
+
+    expect(session.advanceStage()).toEqual([
+      { type: "stage-started", stageNumber: 2, mode: "flight" },
+    ]);
+    const state = getMutableState(session);
+    state.status = "choosing-upgrade";
+    state.upgradeChoices = ["overcharge"];
+    state.stage.phase = "boss";
+    state.stage.bossId = "boss-before-advance";
+    state.enemies = [];
+
+    expect(session.selectUpgrade(0)).toEqual([
+      { type: "upgrade-applied", upgradeId: "overcharge" },
+    ]);
+    expect(session.getState().status).toBe("running");
   });
 
   it("체력이 0인 틱을 전체 시간에 포함하고 현재 값을 복사한 패배 이벤트를 한 번만 반환한다", () => {
