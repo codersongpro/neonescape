@@ -8,11 +8,16 @@ export function endRun(state: RunState): SessionEvent[] {
     result: {
       status: "lost",
       stageNumber: state.stage.number,
-      elapsedMs: state.runElapsedMs,
+      elapsedMs: normalizeElapsedMs(state.runElapsedMs),
       defeatedEnemies: state.defeatedEnemies,
     },
   };
 
   state.status = "lost";
   return [event];
+}
+
+function normalizeElapsedMs(elapsedMs: number): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return 0;
+  return Math.min(Math.floor(elapsedMs), Number.MAX_SAFE_INTEGER);
 }

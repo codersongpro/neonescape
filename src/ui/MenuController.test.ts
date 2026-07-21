@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { createInitialRunState } from "../core/state";
 import type { DeepReadonly, RunResult, RunState, SessionEvent, UpgradeId } from "../core/types";
-import { DEFAULT_SAVE, type SaveData, type SaveWriteResult } from "../systems/SaveSystem";
+import { endRun } from "../systems/RunResultSystem";
+import {
+  DEFAULT_SAVE,
+  SAVE_KEY,
+  loadSave,
+  type SaveData,
+  type SaveWriteResult,
+  type StorageLike,
+  writeSave,
+} from "../systems/SaveSystem";
 import {
   MenuController,
   type MenuActions,
@@ -58,6 +67,18 @@ function createSave(overrides: Partial<SaveData> = {}): SaveData {
     settings: { ...DEFAULT_SAVE.settings },
     ...overrides,
   };
+}
+
+class MemoryStorage implements StorageLike {
+  private readonly values = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.values.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.values.set(key, value);
+  }
 }
 
 function createHarness(options: {
@@ -213,5 +234,22 @@ describe("MenuController", () => {
 
     expect(view.warnings).toEqual(["저장 실패"]);
     expect(actions.restart).toHaveBeenCalledOnce();
+  });
+
+  it("persists a fixed-tick run result through writeSave and loadSave", () => {
+    const storage = new MemoryStorage();
+    const state = createInitialRunState();
+    state.runElapsedMs = 12_345.67;
+    const [event] = endRun(state);
+    const { controller } = createHarness({
+      persist: (save) => writeSave(storage, save),
+    });
+
+    controller.handle(event!);
+
+    expect(JSON.parse(storage.getItem(SAVE_KEY)!)).toEqual(expect.objectContaining({
+      bestSurvivalMs: 12_345,
+    }));
+    expect(loadSave(storage).bestSurvivalMs).toBe(12_345);
   });
 });

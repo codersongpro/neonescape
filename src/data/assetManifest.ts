@@ -16,8 +16,6 @@ export const ASSET_MANIFEST: readonly AssetManifestEntry[] = [
   { key: "enemy-flight-dasher", path: "/assets/sprites/enemy-flight-dasher.png" },
   { key: "enemy-flight-shooter", path: "/assets/sprites/enemy-flight-shooter.png" },
   { key: "enemy-flight-elite", path: "/assets/sprites/enemy-flight-elite.png" },
-  { key: "facility-floor", path: "/assets/environment/facility-floor.png" },
-  { key: "extraction-gate", path: "/assets/environment/extraction-gate.png" },
   { key: "stage-lab-floor", path: "/assets/environment/stage-lab-floor.png" },
   { key: "stage-neon-sky", path: "/assets/environment/stage-neon-sky.png" },
   { key: "stage-rain-alley", path: "/assets/environment/stage-rain-alley.png" },

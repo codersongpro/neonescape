@@ -40,4 +40,15 @@ describe("endRun", () => {
     });
     expect(endRun(state)).toEqual([]);
   });
+  it("floors fixed-tick elapsed time to a non-negative safe integer", () => {
+    const state = createInitialRunState();
+    state.runElapsedMs = 12_345.67;
+
+    const [event] = endRun(state);
+
+    expect(event).toEqual({
+      type: "run-ended",
+      result: expect.objectContaining({ elapsedMs: 12_345 }),
+    });
+  });
 });

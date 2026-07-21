@@ -202,7 +202,7 @@ export class GameScene extends Phaser.Scene {
         .setVisible(true);
     }
 
-    this.hideMissingSprites(this.enemySprites, visibleIds);
+    this.destroyMissingSprites(this.enemySprites, visibleIds);
   }
 
   private syncProjectiles(projectiles: readonly DeepReadonly<ProjectileState>[]): void {
@@ -224,7 +224,7 @@ export class GameScene extends Phaser.Scene {
         .setVisible(true);
     }
 
-    this.hideMissingSprites(this.projectileSprites, visibleIds);
+    this.destroyMissingSprites(this.projectileSprites, visibleIds);
   }
 
   private syncPickups(pickups: readonly DeepReadonly<PickupState>[]): void {
@@ -244,15 +244,17 @@ export class GameScene extends Phaser.Scene {
       sprite.setPosition(pickup.position.x, pickup.position.y).setVisible(true);
     }
 
-    this.hideMissingSprites(this.pickupSprites, visibleIds);
+    this.destroyMissingSprites(this.pickupSprites, visibleIds);
   }
 
-  private hideMissingSprites(
-    sprites: ReadonlyMap<string, Phaser.GameObjects.Sprite>,
+  private destroyMissingSprites(
+    sprites: Map<string, Phaser.GameObjects.Sprite>,
     visibleIds: ReadonlySet<string>,
   ): void {
     for (const [id, sprite] of sprites) {
-      if (!visibleIds.has(id)) sprite.setVisible(false);
+      if (visibleIds.has(id)) continue;
+      sprite.destroy();
+      sprites.delete(id);
     }
   }
 

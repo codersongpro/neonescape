@@ -53,6 +53,7 @@ describe("GameScene input", () => {
 });
 
 interface ChainableSprite {
+  destroy: ReturnType<typeof vi.fn>;
   setDisplaySize: ReturnType<typeof vi.fn>;
   setPosition: ReturnType<typeof vi.fn>;
   setVisible: ReturnType<typeof vi.fn>;
@@ -70,6 +71,7 @@ interface ChainableTileSprite {
 
 function createChainableSprite(): ChainableSprite {
   const sprite = {} as ChainableSprite;
+  sprite.destroy = vi.fn();
   sprite.setDisplaySize = vi.fn(() => sprite);
   sprite.setPosition = vi.fn(() => sprite);
   sprite.setVisible = vi.fn(() => sprite);
@@ -169,6 +171,92 @@ describe("GameScene lifecycle", () => {
 });
 
 describe("GameScene stage rendering", () => {
+  it("destroys removed entity sprites so different ids do not accumulate", () => {
+    const state = createInitialRunState();
+    const session = {
+      getState: vi.fn(() => state),
+      step: vi.fn(),
+    } as unknown as GameSession;
+    const scene = new GameScene(session);
+    const sprites: ChainableSprite[] = [];
+    const sprite = vi.fn(() => {
+      const nextSprite = createChainableSprite();
+      sprites.push(nextSprite);
+      return nextSprite;
+    });
+    const container = vi.fn(() => {
+      const layer = { add: vi.fn(), setDepth: vi.fn(() => layer) };
+      return layer;
+    });
+
+    Object.assign(scene, {
+      add: {
+        container,
+        sprite,
+        tileSprite: vi.fn(() => createChainableTileSprite()),
+      },
+      cameras: {
+        main: {
+          setBounds: vi.fn(),
+          setViewport: vi.fn(),
+          setScroll: vi.fn(),
+          setZoom: vi.fn(),
+        },
+      },
+      textures: { exists: () => true },
+    });
+
+    scene.create();
+
+    for (let index = 0; index < 20; index += 1) {
+      state.enemies = [{
+        id: `enemy-${index}`,
+        type: "chaser",
+        position: { x: index, y: index },
+        velocity: { x: 1, y: 0 },
+        health: 10,
+        maxHealth: 10,
+      }];
+      state.projectiles = [{
+        id: `projectile-${index}`,
+        type: "player",
+        position: { x: index, y: index },
+        velocity: { x: 1, y: 0 },
+        health: 1,
+        damage: 1,
+        targetId: null,
+        remainingPierces: 0,
+        chainTargets: 0,
+        chainDamageMultiplier: 0,
+        hitEnemyIds: [],
+        remainingLifetimeMs: 1_000,
+      }];
+      state.pickups = [{
+        id: `pickup-${index}`,
+        position: { x: index, y: index },
+        experienceValue: 1,
+        collected: false,
+      }];
+      (scene as unknown as { render: (nextState: RunState) => void }).render(state);
+
+      state.enemies = [];
+      state.projectiles = [];
+      state.pickups = [];
+      (scene as unknown as { render: (nextState: RunState) => void }).render(state);
+    }
+
+    expect(sprites).toHaveLength(61);
+    expect(sprites.slice(1).every((entitySprite) => entitySprite.destroy.mock.calls.length === 1)).toBe(true);
+    const spriteMaps = scene as unknown as {
+      enemySprites: Map<string, ChainableSprite>;
+      projectileSprites: Map<string, ChainableSprite>;
+      pickupSprites: Map<string, ChainableSprite>;
+    };
+    expect(spriteMaps.enemySprites.size).toBe(0);
+    expect(spriteMaps.projectileSprites.size).toBe(0);
+    expect(spriteMaps.pickupSprites.size).toBe(0);
+  });
+
   it("switches the existing player, chaser, and background between ground and flight assets", () => {
     const state = createInitialRunState();
     state.enemies.push({
