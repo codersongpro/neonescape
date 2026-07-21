@@ -13,6 +13,7 @@ import {
 class FakeMenuView implements MenuViewPort {
   public gameplayCount = 0;
   public pauseCount = 0;
+  public stageShopCount = 0;
   public readonly starts: StartViewModel[] = [];
   public readonly upgrades: UpgradeId[][] = [];
   public readonly results: ResultViewModel[] = [];
@@ -32,6 +33,10 @@ class FakeMenuView implements MenuViewPort {
 
   showPause(): void {
     this.pauseCount += 1;
+  }
+
+  showStageShop(): void {
+    this.stageShopCount += 1;
   }
 
   showResult(model: ResultViewModel): void {
@@ -60,15 +65,18 @@ function createHarness(options: {
   persist?: (save: SaveData) => SaveWriteResult;
   state?: RunState;
   selectEvents?: readonly SessionEvent[];
+  advanceEvents?: readonly SessionEvent[];
 } = {}) {
   const view = new FakeMenuView();
   const state = options.state ?? createInitialRunState();
+  const advanceStage = vi.fn(() => options.advanceEvents ?? []);
   const actions: MenuActions = {
     start: vi.fn(),
     resume: vi.fn(),
     restart: vi.fn(),
     quit: vi.fn(),
     selectUpgrade: vi.fn(() => options.selectEvents ?? []),
+    advanceStage,
     getState: vi.fn((): DeepReadonly<RunState> => state),
   };
   const persist = vi.fn(options.persist ?? (() => ({ ok: true } as const)));
@@ -79,7 +87,7 @@ function createHarness(options: {
     persist,
   });
 
-  return { actions, controller, persist, state, view };
+  return { actions, advanceStage, controller, persist, state, view };
 }
 
 describe("MenuController", () => {
@@ -125,12 +133,35 @@ describe("MenuController", () => {
     expect(view.starts).toHaveLength(2);
   });
 
-  it("판 종료 결과를 한 번만 저장하고 한 번의 재도전 명령으로 새 판을 시작한다", () => {
+  it("shows the stage shop for shopping state and shop-opened events", () => {
+    const state = createInitialRunState();
+    state.status = "shopping";
+    const { controller, view } = createHarness({ state });
+
+    controller.handle({ type: "start" });
+    controller.sync(state);
+    controller.handle({ type: "shop-opened" });
+
+    expect(view.stageShopCount).toBe(2);
+  });
+
+  it("continues a stage exactly once and handles its returned event", () => {
+    const { advanceStage, controller, view } = createHarness({
+      advanceEvents: [{ type: "stage-started", stageNumber: 2, mode: "flight" }],
+    });
+
+    controller.handle({ type: "continue-stage" });
+
+    expect(advanceStage).toHaveBeenCalledOnce();
+    expect(view.gameplayCount).toBe(1);
+  });
+
+  it("preserves research data and records only result summary statistics", () => {
     const result: RunResult = {
-      status: "won",
+      status: "lost",
+      stageNumber: 3,
       elapsedMs: 220_000,
       defeatedEnemies: 27,
-      researchData: 20,
     };
     const { actions, controller, persist, view } = createHarness({
       save: createSave({ researchData: 10 }),
@@ -143,11 +174,11 @@ describe("MenuController", () => {
 
     expect(persist).toHaveBeenCalledOnce();
     expect(persist.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
-      researchData: 34,
+      researchData: 10,
       bestSurvivalMs: 220_000,
       bestDefeatedEnemies: 27,
     }));
-    expect(view.results).toEqual([expect.objectContaining({ result, totalResearchData: 34 })]);
+    expect(view.results).toEqual([{ result }]);
     expect(actions.restart).toHaveBeenCalledOnce();
   });
 
@@ -176,7 +207,7 @@ describe("MenuController", () => {
 
     controller.handle({
       type: "run-ended",
-      result: { status: "lost", elapsedMs: 30_000, defeatedEnemies: 3, researchData: 4 },
+      result: { status: "lost", stageNumber: 1, elapsedMs: 30_000, defeatedEnemies: 3 },
     });
     controller.handle({ type: "restart" });
 

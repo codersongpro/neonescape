@@ -67,6 +67,11 @@ export function createGameApp(root: HTMLElement): GameApp {
       events.forEach((event) => playEventAudio(audio, event));
       return events;
     },
+    advanceStage: () => {
+      const events = session.advanceStage();
+      events.forEach((event) => playEventAudio(audio, event));
+      return events;
+    },
     getState: () => session.getState(),
   };
   menu = new MenuController({
@@ -108,7 +113,7 @@ export function createGameApp(root: HTMLElement): GameApp {
   let playerProjectileIds = new Set<string>();
   const renderUi = (): void => {
     const state = session.getState();
-    if (state.elapsedMs < previousElapsedMs) {
+    if (state.runElapsedMs < previousElapsedMs) {
       playerProjectileIds = new Set<string>();
       previousDashRemainingMs = 0;
     }
@@ -117,7 +122,7 @@ export function createGameApp(root: HTMLElement): GameApp {
       state.projectiles.filter((projectile) => projectile.type === "player").map(({ id }) => id),
     );
     previousDashRemainingMs = state.player.dashRemainingMs;
-    previousElapsedMs = state.elapsedMs;
+    previousElapsedMs = state.runElapsedMs;
 
     menu.sync(state);
     hud.update(state, state.status === "running");
@@ -146,9 +151,9 @@ export function createGameApp(root: HTMLElement): GameApp {
 function playEventAudio(audio: AudioSystem, event: SessionEvent): void {
   if (event.type === "player-hit") audio.play("hit");
   if (event.type === "upgrade-applied") audio.play("upgrade");
-  if (event.type === "extraction-opened" || event.type === "save-warning") audio.play("warning");
+  if (event.type === "shop-opened" || event.type === "save-warning") audio.play("warning");
   if (event.type === "run-ended") {
-    audio.play(event.result.status === "won" ? "escape" : "warning");
+    audio.play("warning");
   }
 }
 

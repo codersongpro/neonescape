@@ -4,7 +4,7 @@
   }
 
   .hud-stats {
-    grid-template-columns: repeat(3, minmax(58px, 1fr));
+    grid-template-columns: repeat(4, minmax(58px, 1fr));
   }
 
   .hud-stat {
@@ -18,6 +18,11 @@
 
   .hud-stat strong {
     font-size: 12px;
+  }
+
+  .hud-boss {
+    top: calc(100% + 8px);
+    width: min(320px, calc(100% - 16px));
   }
 
   .game-start {
@@ -47,6 +52,21 @@
 
   .research-description {
     display: none;
+  }
+
+  .game-stage-shop {
+    inset: 0;
+    z-index: 4;
+    place-content: center;
+    width: auto;
+    transform: none;
+    border: 0;
+    border-radius: 0;
+    padding:
+      max(24px, env(safe-area-inset-top))
+      max(24px, env(safe-area-inset-right))
+      max(24px, env(safe-area-inset-bottom))
+      max(24px, env(safe-area-inset-left));
   }
 }
 

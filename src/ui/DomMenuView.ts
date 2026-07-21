@@ -22,6 +22,7 @@ export class DomMenuView implements MenuViewPort {
   public readonly researchElement: HTMLElement;
   public readonly upgradeElement: HTMLElement;
   public readonly pauseElement: HTMLElement;
+  public readonly stageShopElement: HTMLElement;
   public readonly resultElement: HTMLElement;
   public readonly saveWarningElement: HTMLElement;
   public readonly assetErrorElement: HTMLElement;
@@ -78,6 +79,13 @@ export class DomMenuView implements MenuViewPort {
       this.createButton("작전 종료", () => this.onCommand({ type: "quit" })),
     );
 
+    this.stageShopElement = this.createRegion("game-stage-shop", "상점 대기");
+    this.stageShopElement.append(
+      this.createHeading("상점"),
+      this.createText("다음 스테이지를 준비하고 있습니다."),
+      this.createButton("다음 스테이지", () => this.onCommand({ type: "continue-stage" })),
+    );
+
     this.resultElement = this.createRegion("game-result", "작전 결과");
     this.resultElement.setAttribute("aria-live", "polite");
     this.resultText = this.createText("");
@@ -118,6 +126,7 @@ export class DomMenuView implements MenuViewPort {
       this.researchElement,
       this.upgradeElement,
       this.pauseElement,
+      this.stageShopElement,
       this.resultElement,
       this.saveWarningElement,
       this.assetErrorElement,
@@ -172,10 +181,15 @@ export class DomMenuView implements MenuViewPort {
     this.pauseElement.hidden = false;
   }
 
+  showStageShop(): void {
+    this.hideFlowRegions();
+    this.stageShopElement.hidden = false;
+  }
+
   showResult(model: ResultViewModel): void {
     this.hideFlowRegions();
     this.resultElement.hidden = false;
-    this.resultText.textContent = formatResult(model.result, model.earnedResearchData, model.totalResearchData);
+    this.resultText.textContent = formatResult(model.result);
   }
 
   showSaveWarning(message: string): void {
@@ -203,6 +217,7 @@ export class DomMenuView implements MenuViewPort {
     this.researchElement.remove();
     this.upgradeElement.remove();
     this.pauseElement.remove();
+    this.stageShopElement.remove();
     this.resultElement.remove();
     this.saveWarningElement.remove();
     this.assetErrorElement.remove();
@@ -214,6 +229,7 @@ export class DomMenuView implements MenuViewPort {
     this.researchElement.hidden = true;
     this.upgradeElement.hidden = true;
     this.pauseElement.hidden = true;
+    this.stageShopElement.hidden = true;
     this.resultElement.hidden = true;
   }
 
@@ -256,8 +272,13 @@ export class DomMenuView implements MenuViewPort {
   }
 }
 
-function formatResult(result: RunResult, earned: number, total: number): string {
-  const status = result.status === "won" ? "탈출 성공" : "작전 실패";
-  const seconds = Math.floor(result.elapsedMs / 1_000);
-  return `${status} · ${seconds}초 생존 · ${result.defeatedEnemies}기 처치 · 연구 +${earned} · 보유 ${total}`;
+function formatResult(result: RunResult): string {
+  return `스테이지 ${result.stageNumber} · 플레이 시간 ${formatElapsedTime(result.elapsedMs)} · 처치 ${result.defeatedEnemies}`;
+}
+
+function formatElapsedTime(milliseconds: number): string {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1_000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
