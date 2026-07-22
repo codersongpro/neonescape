@@ -164,8 +164,7 @@ export class DomMenuView implements MenuViewPort {
 
       const header = document.createElement("div");
       header.className = "product-header";
-      const name = this.createText(card.name);
-      name.classList.add("product-name");
+      const name = this.createProductName(card.name);
       const price = this.createText(`${card.cost} 부품`);
       price.classList.add("product-price");
       header.append(name, price);
@@ -202,8 +201,7 @@ export class DomMenuView implements MenuViewPort {
     model.unlockCards.forEach((card) => {
       const option = document.createElement("article");
       option.className = "skill-option";
-      const name = this.createText(card.name);
-      name.classList.add("product-name");
+      const name = this.createProductName(card.name);
       const description = this.createText(card.description);
       description.classList.add("product-description");
       const button = document.createElement("button");
@@ -315,6 +313,13 @@ export class DomMenuView implements MenuViewPort {
   private createSectionHeading(text: string): HTMLElement {
     const element = document.createElement("h2");
     element.className = "lobby-section-title";
+    element.textContent = text;
+    return element;
+  }
+
+  private createProductName(text: string): HTMLElement {
+    const element = document.createElement("h3");
+    element.className = "menu-text product-name";
     element.textContent = text;
     return element;
   }

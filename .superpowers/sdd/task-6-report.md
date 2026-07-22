@@ -8,6 +8,8 @@
 - 중복 `UPGRADE_LABELS`를 제거하고 레벨업 보상에도 `UPGRADE_DEFINITIONS`의 이름을 사용했습니다.
 - 승인된 한국 게임 용어와 설명으로 사용자 화면 문구를 교체했습니다.
 - 로비 섹션은 평면 구조로 유지하고 무기·스킬 상품만 반경 8px 카드로 표현했습니다.
+- 독립 리뷰에 따라 데스크톱 스킬 상품을 3열로 맞추고 상품명을 `h3`로 제공했습니다.
+- 패키지 추가 없이 최소 DOM 테스트 더블로 실제 `DomMenuView.showStart` 동작을 검증했습니다.
 
 ## RED / GREEN
 
@@ -21,12 +23,22 @@
 
 - 실행: `npm.cmd run test:run -- src/data/upgrades.test.ts`
 - 결과: 테스트 파일 1개, 테스트 1개 통과
-- 최종 집중 검증: `npm.cmd run test:run -- src/data/upgrades.test.ts src/ui/MenuController.test.ts`
+- 최초 집중 검증: `npm.cmd run test:run -- src/data/upgrades.test.ts src/ui/MenuController.test.ts`
 - 결과: 테스트 파일 2개, 테스트 18개 통과
+
+### 독립 리뷰 재작업 RED / GREEN
+
+- RED 실행: `npm.cmd run test:run -- src/ui/DomMenuView.test.ts`
+- RED 결과: 상품명 요소가 `H3`가 아닌 기존 `P`로 렌더링되어 5개 중 1개 테스트가 예상한 이유로 실패했습니다.
+- GREEN 실행: `npm.cmd run test:run -- src/ui/DomMenuView.test.ts`
+- GREEN 결과: DOM 순서, 무기 명령·상태, 시작 상태, 스킬 우선순위·명령, 상품명 제목을 검증하는 테스트 5개가 통과했습니다.
+- 최종 집중 검증: `npm.cmd run test:run -- src/data/upgrades.test.ts src/ui/MenuController.test.ts src/ui/DomMenuView.test.ts`
+- 최종 결과: 테스트 파일 3개, 테스트 23개 통과
 
 ## 변경 파일
 
 - `src/ui/DomMenuView.ts`
+- `src/ui/DomMenuView.test.ts`
 - `src/data/upgrades.ts`
 - `src/data/upgrades.test.ts`
 - `src/styles/game-shell.css`
@@ -37,7 +49,7 @@
 
 | 검증 | 결과 |
 |---|---|
-| 집중 테스트 | 2개 파일, 18개 테스트 통과 |
+| 집중 테스트 | 3개 파일, 23개 테스트 통과 |
 | `npm.cmd run typecheck` | 통과 |
 | `npm.cmd run build` | 통과 |
 | `git diff --check` | 공백 오류 없음 |
@@ -48,7 +60,7 @@
 - 검색 범위: `src/ui`, `src/data`, `src/app`
 - 제외 범위: `README.md`, `*.test.ts`
 - 검색어: `격리구역`, `연구 해금`, `연구 데이터`, `과충전`, `고속 방전`, `연쇄 방전`, `관통 코어`, `긴급 추진기`, `자기장 회수기`, `생체 복구`, `작전 종료`, `작전 결과`, `기지로 복귀`, `에셋 오류`
-- 결과: 사용자 화면 소스 일치 항목 0건
+- 결과: Task 6 사용자 화면 소스 0건, README는 Task 7에서 정리 예정
 
 ## 우려사항
 
