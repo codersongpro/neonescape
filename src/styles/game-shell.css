@@ -4,6 +4,7 @@
   --neon-cyan: #60f5ff;
   --danger: #ff476f;
   --reward: #9aff4f;
+  --shop-gold: #ffd166;
 }
 
 button {
@@ -141,8 +142,6 @@ button:disabled {
   background: var(--danger);
 }
 
-.game-start,
-.game-research,
 .game-upgrade,
 .game-pause,
 .game-stage-shop,
@@ -164,7 +163,154 @@ button:disabled {
 }
 
 .game-start {
-  top: 30%;
+  inset: 0;
+  z-index: 3;
+  display: block;
+  box-sizing: border-box;
+  width: auto;
+  max-height: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: none;
+  border: 0;
+  border-radius: 0;
+  background: rgba(17, 20, 25, 0.98);
+  padding:
+    max(20px, env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
+  text-align: left;
+  scrollbar-gutter: stable;
+}
+
+.lobby-content {
+  display: grid;
+  width: min(960px, 100%);
+  min-width: 0;
+  margin: auto;
+  gap: 20px;
+}
+
+.lobby-header {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.lobby-subtitle {
+  color: #b9c1c7;
+}
+
+.lobby-balance {
+  margin-top: 4px;
+  color: var(--shop-gold);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.lobby-section {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.lobby-section-title {
+  margin: 0;
+  color: #f5f7ff;
+  font-size: 18px;
+  letter-spacing: 0;
+}
+
+.weapon-options,
+.skill-options {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.weapon-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.skill-options {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.weapon-option,
+.skill-option {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  grid-template-rows: auto 1fr auto;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: #1b242b;
+  padding: 12px;
+}
+
+.weapon-option.is-equipped {
+  border-color: var(--reward);
+}
+
+.product-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.product-name {
+  color: var(--reward);
+  font-weight: 700;
+}
+
+.product-price {
+  flex: 0 0 auto;
+  color: var(--shop-gold);
+  font-size: 12px;
+}
+
+.product-description {
+  color: #b9c1c7;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.product-name,
+.product-description,
+.weapon-option button,
+.skill-option button,
+.lobby-start-button {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.weapon-option button,
+.skill-option button {
+  width: 100%;
+}
+
+.weapon-option.is-equipped button {
+  border-color: var(--reward);
+  color: var(--reward);
+  opacity: 1;
+}
+
+.lobby-actions {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 2px;
+}
+
+.lobby-start-button {
+  width: min(420px, 100%);
+  border-color: var(--neon-cyan);
+  background: #183238;
+  color: #f5f7ff;
+  font-weight: 700;
 }
 
 .menu-title {
@@ -176,53 +322,6 @@ button:disabled {
 
 .menu-heading {
   font-weight: 700;
-}
-
-.game-research {
-  top: auto;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  width: min(760px, calc(100% - 32px));
-  transform: translateX(-50%);
-  padding: 12px;
-}
-
-.research-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.research-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid #34414a;
-}
-
-.research-option {
-  display: grid;
-  min-width: 0;
-  gap: 6px;
-  padding: 10px;
-  border-left: 1px solid #34414a;
-}
-
-.research-option:first-child {
-  border-left: 0;
-}
-
-.research-name {
-  color: var(--reward);
-  font-weight: 700;
-}
-
-.research-description {
-  color: #b9c1c7;
-  font-size: 12px;
-}
-
-.research-option button {
-  width: 100%;
 }
 
 .game-save-warning {

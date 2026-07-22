@@ -25,33 +25,8 @@
     width: min(320px, calc(100% - 16px));
   }
 
-  .game-start {
-    top: 28%;
-    padding: 10px;
-  }
-
   .menu-title {
-    font-size: 22px;
-  }
-
-  .game-research {
-    bottom: max(8px, env(safe-area-inset-bottom));
-    gap: 5px;
-    padding: 8px;
-  }
-
-  .research-header,
-  .research-option {
-    gap: 4px;
-  }
-
-  .research-option {
-    padding: 5px;
-    font-size: 11px;
-  }
-
-  .research-description {
-    display: none;
+    font-size: 28px;
   }
 
   .game-stage-shop {
@@ -70,12 +45,32 @@
   }
 }
 
-@media (max-height: 480px) {
-  .game-start > .menu-text {
-    display: none;
+@media (max-width: 720px), (max-height: 480px) {
+  .game-start {
+    padding:
+      max(12px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+    text-align: left;
   }
 
-  .research-description {
-    display: none;
+  .lobby-content {
+    gap: 14px;
+  }
+
+  .lobby-header {
+    justify-items: start;
+    text-align: left;
+  }
+
+  .weapon-options,
+  .skill-options {
+    grid-template-columns: 1fr;
+  }
+
+  .weapon-option,
+  .skill-option {
+    padding: 10px;
   }
 }
