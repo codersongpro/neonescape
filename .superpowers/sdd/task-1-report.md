@@ -21,7 +21,8 @@
 ## 커밋
 
 - 커밋 메시지: `feat: add starter weapon catalog`
-- 커밋 SHA: `3f49d3a`
+- 기능 커밋 SHA: `5399b1a`
+- 보고서 커밋: 기능 커밋 이후 별도 기록
 
 ## 우려사항
 
