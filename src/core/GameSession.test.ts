@@ -16,7 +16,7 @@ const NO_ACTIONS: ActionState = {
   upgradeChoice: null,
 };
 
-function createSaveData(): SaveData {
+function createSaveData(overrides: Partial<SaveData> = {}): SaveData {
   return {
     schemaVersion: 2,
     parts: 100,
@@ -26,6 +26,7 @@ function createSaveData(): SaveData {
     bestSurvivalMs: 0,
     bestDefeatedEnemies: 0,
     settings: { volume: 0.7, muted: false, screenShake: true },
+    ...overrides,
   };
 }
 
@@ -93,6 +94,42 @@ function triggerBossDefeatWithLevelUp(session: GameSession, bossId: string): voi
 }
 
 describe("GameSession", () => {
+  it("장착 무기를 새 게임과 반복 재시작에 각각 한 번만 적용한다", () => {
+    const saveData = createSaveData({ equippedStarterWeaponId: "wave-cannon" });
+    const session = new GameSession(saveData, { next: () => 0 });
+
+    expect(session.getState().player.combat.attackDamage).toBe(GAME_CONFIG.attackDamage * 1.6);
+    expect(session.getState().player.combat.attackIntervalMs).toBe(
+      GAME_CONFIG.attackIntervalMs * 1.5,
+    );
+
+    session.restart(saveData);
+    expect(session.getState().player.combat.attackDamage).toBe(GAME_CONFIG.attackDamage * 1.6);
+    expect(session.getState().player.combat.attackIntervalMs).toBe(
+      GAME_CONFIG.attackIntervalMs * 1.5,
+    );
+
+    session.restart();
+    expect(session.getState().player.combat.attackDamage).toBe(GAME_CONFIG.attackDamage * 1.6);
+    expect(session.getState().player.combat.attackIntervalMs).toBe(
+      GAME_CONFIG.attackIntervalMs * 1.5,
+    );
+  });
+
+  it("장착 무기가 없으면 새 게임과 재시작에 기본 능력치를 유지한다", () => {
+    const session = new GameSession(
+      createSaveData({ equippedStarterWeaponId: null }),
+      { next: () => 0 },
+    );
+
+    expect(session.getState().player.combat.attackDamage).toBe(GAME_CONFIG.attackDamage);
+    expect(session.getState().player.combat.attackIntervalMs).toBe(GAME_CONFIG.attackIntervalMs);
+
+    session.restart();
+    expect(session.getState().player.combat.attackDamage).toBe(GAME_CONFIG.attackDamage);
+    expect(session.getState().player.combat.attackIntervalMs).toBe(GAME_CONFIG.attackIntervalMs);
+  });
+
   it("고정 틱 하나를 처리하면 전체 시간과 스테이지 시간이 정확히 1000/60ms 진행된다", () => {
     const session = createSession();
 
@@ -458,6 +495,7 @@ describe("GameSession", () => {
         stageNumber: 3,
         elapsedMs: Math.floor(1_250 + FIXED_STEP_MS),
         defeatedEnemies: 7,
+        earnedParts: 99,
       },
     });
     expect(secondEvents).toEqual([]);

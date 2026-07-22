@@ -203,6 +203,7 @@ describe("MenuController", () => {
       stageNumber: 3,
       elapsedMs: 220_000,
       defeatedEnemies: 27,
+      earnedParts: 0,
     };
     const { actions, controller, persist, view } = createHarness({
       save: createSave({ parts: 10 }),
@@ -248,7 +249,13 @@ describe("MenuController", () => {
 
     controller.handle({
       type: "run-ended",
-      result: { status: "lost", stageNumber: 1, elapsedMs: 30_000, defeatedEnemies: 3 },
+      result: {
+        status: "lost",
+        stageNumber: 1,
+        elapsedMs: 30_000,
+        defeatedEnemies: 3,
+        earnedParts: 0,
+      },
     });
     controller.handle({ type: "restart" });
 

@@ -20,6 +20,7 @@ describe("endRun", () => {
           stageNumber: 4,
           elapsedMs: 12_345,
           defeatedEnemies: 17,
+          earnedParts: 99,
         },
       },
     ]);
@@ -36,6 +37,7 @@ describe("endRun", () => {
         stageNumber: 4,
         elapsedMs: 12_345,
         defeatedEnemies: 17,
+        earnedParts: 99,
       },
     });
     expect(endRun(state)).toEqual([]);
@@ -49,6 +51,23 @@ describe("endRun", () => {
     expect(event).toEqual({
       type: "run-ended",
       result: expect.objectContaining({ elapsedMs: 12_345 }),
+    });
+  });
+
+  it.each([
+    [37.9, 37],
+    [-1, 0],
+    [Number.POSITIVE_INFINITY, 0],
+    [Number.MAX_VALUE, Number.MAX_SAFE_INTEGER],
+  ])("normalizes earned parts %s to a non-negative safe integer", (researchData, earnedParts) => {
+    const state = createInitialRunState();
+    state.researchData = researchData;
+
+    const [event] = endRun(state);
+
+    expect(event).toEqual({
+      type: "run-ended",
+      result: expect.objectContaining({ earnedParts }),
     });
   });
 });

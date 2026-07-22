@@ -172,6 +172,7 @@ export interface RunResult {
   stageNumber: number;
   elapsedMs: number;
   defeatedEnemies: number;
+  earnedParts: number;
 }
 
 export interface SaveWarningEvent {
