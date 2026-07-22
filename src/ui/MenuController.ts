@@ -191,12 +191,12 @@ export class MenuController {
     if (
       cost === undefined ||
       this.saveData.unlockedUpgradeIds.includes(upgradeId) ||
-      this.saveData.researchData < cost
+      this.saveData.parts < cost
     ) {
       return;
     }
 
-    this.saveData.researchData -= cost;
+    this.saveData.parts -= cost;
     this.saveData.unlockedUpgradeIds.push(upgradeId);
     const saveResult = this.persist(cloneSave(this.saveData));
     this.showStart();
@@ -255,12 +255,12 @@ export class MenuController {
         cost,
         unlocked: this.saveData.unlockedUpgradeIds.includes(id),
         canUnlock:
-          !this.saveData.unlockedUpgradeIds.includes(id) && this.saveData.researchData >= cost,
+          !this.saveData.unlockedUpgradeIds.includes(id) && this.saveData.parts >= cost,
       }),
     );
 
     return {
-      researchData: this.saveData.researchData,
+      researchData: this.saveData.parts,
       unlockCards,
     };
   }
@@ -269,8 +269,10 @@ export class MenuController {
 function cloneSave(saveData: SaveData): SaveData {
   return {
     schemaVersion: saveData.schemaVersion,
-    researchData: saveData.researchData,
+    parts: saveData.parts,
     unlockedUpgradeIds: [...saveData.unlockedUpgradeIds],
+    ownedStarterWeaponIds: [...saveData.ownedStarterWeaponIds],
+    equippedStarterWeaponId: saveData.equippedStarterWeaponId,
     bestSurvivalMs: saveData.bestSurvivalMs,
     bestDefeatedEnemies: saveData.bestDefeatedEnemies,
     settings: { ...saveData.settings },

@@ -114,6 +114,24 @@ function createHarness(options: {
 }
 
 describe("MenuController", () => {
+  it("시작할 때 부품과 기본 무기 저장 상태를 복제한다", () => {
+    const { actions, controller } = createHarness({
+      save: createSave({
+        parts: 75,
+        ownedStarterWeaponIds: ["rapid-gun"],
+        equippedStarterWeaponId: "rapid-gun",
+      }),
+    });
+
+    controller.handle({ type: "start" });
+
+    expect(actions.start).toHaveBeenCalledWith(expect.objectContaining({
+      parts: 75,
+      ownedStarterWeaponIds: ["rapid-gun"],
+      equippedStarterWeaponId: "rapid-gun",
+    }));
+  });
+
   it("시작 명령은 새 실행을 시작하고 플레이 화면을 표시한다", () => {
     const { actions, controller, view } = createHarness();
 
@@ -217,7 +235,7 @@ describe("MenuController", () => {
       parts: 0,
       unlockedUpgradeIds: expect.arrayContaining(["chain-lightning"]),
     }));
-    expect(view.starts.at(-1)).toEqual(expect.objectContaining({ parts: 0 }));
+    expect(view.starts.at(-1)).toEqual(expect.objectContaining({ researchData: 0 }));
   });
 
   it("저장 실패 경고가 표시돼도 재도전을 막지 않는다", () => {
