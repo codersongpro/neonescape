@@ -16,6 +16,7 @@ import { updatePlayer } from "../systems/PlayerSystem";
 import { endRun } from "../systems/RunResultSystem";
 import { getSpawnProfile, updateEnemySpawning } from "../systems/RunDirector";
 import type { SaveData } from "../systems/SaveSystem";
+import { applyStarterWeaponStats } from "../systems/StarterWeaponSystem";
 import {
   completeDefeatedBoss,
   getStageDefinition,
@@ -29,13 +30,13 @@ export class GameSession {
   private accumulatedMs = 0;
   private pendingBossDefeatId: string | null = null;
   private readonly random: RandomSource;
-  private unlockedUpgradeIds: UpgradeId[];
-  private state: RunState;
+  private unlockedUpgradeIds: UpgradeId[] = [];
+  private equippedStarterWeaponId: SaveData["equippedStarterWeaponId"] = null;
+  private state!: RunState;
 
   public constructor(saveData: SaveData, random: RandomSource) {
     this.random = random;
-    this.unlockedUpgradeIds = [...saveData.unlockedUpgradeIds];
-    this.state = createInitialRunState();
+    this.resetRun(saveData);
   }
 
   public step(realDeltaMs: number, actions: ActionState): readonly SessionEvent[] {
@@ -85,11 +86,24 @@ export class GameSession {
     this.state.status = "running";
   }
 
-  public restart(saveData?: Pick<SaveData, "unlockedUpgradeIds">): void {
-    if (saveData !== undefined) {
-      this.unlockedUpgradeIds = [...saveData.unlockedUpgradeIds];
-    }
+  public restart(
+    saveData?: Pick<SaveData, "unlockedUpgradeIds" | "equippedStarterWeaponId">,
+  ): void {
+    this.resetRun(saveData ?? {
+      unlockedUpgradeIds: this.unlockedUpgradeIds,
+      equippedStarterWeaponId: this.equippedStarterWeaponId,
+    });
+  }
+
+  private resetRun(
+    saveData: Pick<SaveData, "unlockedUpgradeIds" | "equippedStarterWeaponId">,
+  ): void {
+    this.unlockedUpgradeIds = [...saveData.unlockedUpgradeIds];
+    this.equippedStarterWeaponId = saveData.equippedStarterWeaponId;
     this.state = createInitialRunState();
+    if (this.equippedStarterWeaponId !== null) {
+      applyStarterWeaponStats(this.state, this.equippedStarterWeaponId);
+    }
     this.accumulatedMs = 0;
     this.pendingBossDefeatId = null;
   }

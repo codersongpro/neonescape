@@ -10,6 +10,7 @@ export function endRun(state: RunState): SessionEvent[] {
       stageNumber: state.stage.number,
       elapsedMs: normalizeElapsedMs(state.runElapsedMs),
       defeatedEnemies: state.defeatedEnemies,
+      earnedParts: normalizeReward(state.researchData),
     },
   };
 
@@ -20,4 +21,9 @@ export function endRun(state: RunState): SessionEvent[] {
 function normalizeElapsedMs(elapsedMs: number): number {
   if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return 0;
   return Math.min(Math.floor(elapsedMs), Number.MAX_SAFE_INTEGER);
+}
+
+function normalizeReward(reward: number): number {
+  if (!Number.isFinite(reward) || reward <= 0) return 0;
+  return Math.min(Math.floor(reward), Number.MAX_SAFE_INTEGER);
 }

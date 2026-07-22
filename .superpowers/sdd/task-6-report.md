@@ -1,47 +1,69 @@
-# Task 6 Verification Report
+# Task 6 로비 상점 UI와 한국 게임 용어 구현 보고서
 
-## RED
+## 구현 요약
 
-- 기준 HEAD `9b21464954632616aa27dfe6463b0e90a1f8c623`에서 `npm.cmd run typecheck`는 5건 실패했습니다.
-- `SaveSystem.ts`와 `SaveSystem.test.ts`의 과거 `GAME_CONFIG.runDurationMs` 참조가 4건이었고, `ProgressionSystem.test.ts`는 삭제된 `won` 상태를 참조했습니다.
-- 무한 시간 계약을 먼저 테스트에 반영한 뒤 `npm.cmd run test:run -- src/systems/SaveSystem.test.ts`를 실행했습니다. 27개 중 2개가 실패했고, 기존 상한이 `123_456ms`와 `Number.MAX_SAFE_INTEGER`를 모두 `0`으로 정규화한다는 것을 확인했습니다.
+- 시작 화면을 제목, 보유 부품, 무기 상점, 스킬 상점, 게임 시작 버튼 순서의 전체 화면 로비로 통합했습니다.
+- 무기 3종을 비교 카드로 표시하고 구매, 장착, 장착 중, 부품 부족 상태를 각각 연결했습니다.
+- 스킬 상점은 무기 장착 전 구매를 막고 구매 가능, 보유 중, 부품 부족 상태를 구분했습니다.
+- 중복 `UPGRADE_LABELS`를 제거하고 레벨업 보상에도 `UPGRADE_DEFINITIONS`의 이름을 사용했습니다.
+- 승인된 한국 게임 용어와 설명으로 사용자 화면 문구를 교체했습니다.
+- 로비 섹션은 평면 구조로 유지하고 무기·스킬 상품만 반경 8px 카드로 표현했습니다.
+- 독립 리뷰에 따라 데스크톱 스킬 상품을 3열로 맞추고 상품명을 `h3`로 제공했습니다.
+- 패키지 추가 없이 최소 DOM 테스트 더블로 실제 `DomMenuView.showStart` 동작을 검증했습니다.
 
-## GREEN
+## RED / GREEN
 
-- `bestSurvivalMs`는 0 이상 안전한 정수를 `Number.MAX_SAFE_INTEGER`까지 보존하고, 음수·소수·비안전 정수만 기본값으로 복구하도록 수정했습니다.
-- `ProgressionSystem`의 강화 선택 불가 상태 목록에서 `won`을 제거하고 `shopping`을 추가했습니다.
-- 관련 검증: `npm.cmd run test:run -- src/systems/SaveSystem.test.ts src/systems/ProgressionSystem.test.ts`에서 2개 파일, 48개 테스트가 통과했습니다.
+### RED
 
-## 전체 검증
+- 실행: `npm.cmd run test:run -- src/data/upgrades.test.ts`
+- 결과: 실패 1건
+- 확인 내용: 기존 스킬 이름인 `과충전 탄환`, `고속 방전`, `연쇄 방전` 등이 승인된 이름 배열과 달라 예상한 이유로 실패했습니다.
 
-- `npm.cmd run test:run`: 22개 테스트 파일, 252개 테스트 통과
-- `npm.cmd run typecheck`: 통과
-- `npm.cmd run build`: 통과. Phaser가 포함된 JavaScript 청크의 500kB 초과 경고만 발생
-- `git diff --check`: 공백 오류 없음
+### GREEN
 
-## 탈출 참조 검색
+- 실행: `npm.cmd run test:run -- src/data/upgrades.test.ts`
+- 결과: 테스트 파일 1개, 테스트 1개 통과
+- 최초 집중 검증: `npm.cmd run test:run -- src/data/upgrades.test.ts src/ui/MenuController.test.ts`
+- 결과: 테스트 파일 2개, 테스트 18개 통과
 
-- `rg -n "탈출구|extraction-opened|runDurationMs|extractionOpenMs" src README.md`는 일치 항목 없이 종료했습니다.
-- 실행 코드와 README에서 과거 탈출 시스템 참조가 남아 있지 않습니다.
+### 독립 리뷰 재작업 RED / GREEN
 
-## 문서 변경
+- RED 실행: `npm.cmd run test:run -- src/ui/DomMenuView.test.ts`
+- RED 결과: 상품명 요소가 `H3`가 아닌 기존 `P`로 렌더링되어 5개 중 1개 테스트가 예상한 이유로 실패했습니다.
+- GREEN 실행: `npm.cmd run test:run -- src/ui/DomMenuView.test.ts`
+- GREEN 결과: DOM 순서, 무기 명령·상태, 시작 상태, 스킬 우선순위·명령, 상품명 제목을 검증하는 테스트 5개가 통과했습니다.
+- 최종 집중 검증: `npm.cmd run test:run -- src/data/upgrades.test.ts src/ui/MenuController.test.ts src/ui/DomMenuView.test.ts`
+- 최종 결과: 테스트 파일 3개, 테스트 23개 통과
 
-- `README.md`를 4분 탈출 흐름에서 2분 생존, 보스 처치, 상점, 다음 스테이지로 이어지는 무한 스테이지 흐름으로 갱신했습니다.
-- `work/playtest-checklist.md`에 외부 Chrome headless로 확인한 시작 화면, 지상 전투 HUD, 모바일 가로 HUD·터치 버튼, 데스크톱 중앙 상점, 모바일 전체 화면 상점을 표시했습니다.
-- 실제 2분 생존, 실제 보스 처치, 다음 비행 스테이지 전환, 실제 물리 기기, FPS, 오디오 출력은 미확인 상태로 남겼습니다.
+## 변경 파일
+
+- `src/ui/DomMenuView.ts`
+- `src/ui/DomMenuView.test.ts`
+- `src/data/upgrades.ts`
+- `src/data/upgrades.test.ts`
+- `src/styles/game-shell.css`
+- `src/styles/responsive.css`
+- `.superpowers/sdd/task-6-report.md`
+
+## 검증 결과
+
+| 검증 | 결과 |
+|---|---|
+| 집중 테스트 | 3개 파일, 23개 테스트 통과 |
+| `npm.cmd run typecheck` | 통과 |
+| `npm.cmd run build` | 통과 |
+| `git diff --check` | 공백 오류 없음 |
+| 금지 용어 검색 | 사용자 화면 소스에서 결과 없음 |
+
+## 용어 검색 결과
+
+- 검색 범위: `src/ui`, `src/data`, `src/app`
+- 제외 범위: `README.md`, `*.test.ts`
+- 검색어: `격리구역`, `연구 해금`, `연구 데이터`, `과충전`, `고속 방전`, `연쇄 방전`, `관통 코어`, `긴급 추진기`, `자기장 회수기`, `생체 복구`, `작전 종료`, `작전 결과`, `기지로 복귀`, `에셋 오류`
+- 결과: Task 6 사용자 화면 소스 0건, README는 Task 7에서 정리 예정
 
 ## 우려사항
 
-- 프로덕션 빌드에는 Phaser 포함 청크가 500kB를 초과한다는 기존 Vite 경고가 남아 있습니다.
-- 미확인 수동 플레이테스트 항목은 완료로 처리하지 않았습니다.
-
-## Fix Review
-
-- `work/sdd/progress.md`의 기존 MVP Task 1~11 기록을 보존하고, `무한 스테이지 확장 (2026-07-21)` 섹션에 확장 Task 1~6의 커밋 범위와 검증 상태를 추가했습니다. Task 6 범위는 `9b21464..현재 수정 커밋`으로 기록했습니다.
-- `work/playtest-checklist.md`에서 Chrome headless 결과를 자동 브라우저 검증 항목으로 옮기고, 기기 표와 수동 사용자 흐름은 모두 미검증 상태로 유지했습니다.
-- 매니페스트 필수 PNG 수를 20개로 수정하고, 개발 서버를 외부 Chrome headless 검증을 위해 시작한 뒤 종료했다는 이력을 기록했습니다.
-- README의 연구 데이터 표현을 현재 보유 데이터와 해금 상태가 유지된다는 실제 동작으로 수정했습니다.
-- 체크리스트 작성일을 2026-07-21로 갱신했습니다.
-- 재검증: `npm.cmd run test:run`은 22개 파일·252개 테스트 통과, `npm.cmd run typecheck`와 `npm.cmd run build`는 통과했습니다. 빌드에는 Phaser 포함 청크의 500kB 초과 경고만 남았습니다.
-- `rg -n "4분|탈출구|runDurationMs|extractionOpenMs|필수 PNG 파일 7개|서버를 시작하지" README.md work/playtest-checklist.md work/sdd/progress.md src`는 일치 항목 없이 종료했고, `git diff --check`는 통과했습니다.
-- Task 6 범위의 임시 표기 `현재 수정 커밋`을 실제 검증·문서 수정 커밋 `2a54c7c`로 고정했습니다.
+- 요청에 따라 브라우저와 개발 서버는 실행하지 않았습니다. 실제 화면 크기별 시각 검증과 구매부터 게임 시작까지의 브라우저 흐름은 Task 7에서 확인해야 합니다.
+- 프로덕션 빌드는 성공했지만 Phaser가 포함된 JavaScript 청크가 500kB를 넘는다는 Vite 경고가 남아 있습니다. 이번 UI 변경과 직접 관련된 빌드 실패는 아닙니다.
+- 새 패키지와 외부 이미지는 추가하지 않았습니다.

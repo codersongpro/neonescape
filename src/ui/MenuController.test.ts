@@ -4,6 +4,7 @@ import type { DeepReadonly, RunResult, RunState, SessionEvent, UpgradeId } from 
 import { endRun } from "../systems/RunResultSystem";
 import {
   DEFAULT_SAVE,
+  LOCKED_UPGRADE_COSTS,
   SAVE_KEY,
   loadSave,
   type SaveData,
@@ -60,8 +61,10 @@ class FakeMenuView implements MenuViewPort {
 function createSave(overrides: Partial<SaveData> = {}): SaveData {
   return {
     schemaVersion: DEFAULT_SAVE.schemaVersion,
-    researchData: DEFAULT_SAVE.researchData,
+    parts: DEFAULT_SAVE.parts,
     unlockedUpgradeIds: [...DEFAULT_SAVE.unlockedUpgradeIds],
+    ownedStarterWeaponIds: [...DEFAULT_SAVE.ownedStarterWeaponIds],
+    equippedStarterWeaponId: DEFAULT_SAVE.equippedStarterWeaponId,
     bestSurvivalMs: DEFAULT_SAVE.bestSurvivalMs,
     bestDefeatedEnemies: DEFAULT_SAVE.bestDefeatedEnemies,
     settings: { ...DEFAULT_SAVE.settings },
@@ -112,8 +115,31 @@ function createHarness(options: {
 }
 
 describe("MenuController", () => {
+  it("시작할 때 부품과 기본 무기 저장 상태를 복제한다", () => {
+    const { actions, controller } = createHarness({
+      save: createSave({
+        parts: 75,
+        ownedStarterWeaponIds: ["rapid-gun"],
+        equippedStarterWeaponId: "rapid-gun",
+      }),
+    });
+
+    controller.handle({ type: "start" });
+
+    expect(actions.start).toHaveBeenCalledWith(expect.objectContaining({
+      parts: 75,
+      ownedStarterWeaponIds: ["rapid-gun"],
+      equippedStarterWeaponId: "rapid-gun",
+    }));
+  });
+
   it("시작 명령은 새 실행을 시작하고 플레이 화면을 표시한다", () => {
-    const { actions, controller, view } = createHarness();
+    const { actions, controller, view } = createHarness({
+      save: createSave({
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
+    });
 
     controller.handle({ type: "start" });
 
@@ -141,7 +167,13 @@ describe("MenuController", () => {
   it("일시정지 화면에서 계속하거나 기지로 복귀할 수 있다", () => {
     const state = createInitialRunState();
     state.status = "paused";
-    const { actions, controller, view } = createHarness({ state });
+    const { actions, controller, view } = createHarness({
+      state,
+      save: createSave({
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
+    });
 
     controller.handle({ type: "start" });
     controller.sync(state);
@@ -157,7 +189,13 @@ describe("MenuController", () => {
   it("shows the stage shop for shopping state and shop-opened events", () => {
     const state = createInitialRunState();
     state.status = "shopping";
-    const { controller, view } = createHarness({ state });
+    const { controller, view } = createHarness({
+      state,
+      save: createSave({
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
+    });
 
     controller.handle({ type: "start" });
     controller.sync(state);
@@ -183,9 +221,14 @@ describe("MenuController", () => {
       stageNumber: 3,
       elapsedMs: 220_000,
       defeatedEnemies: 27,
+      earnedParts: 10,
     };
     const { actions, controller, persist, view } = createHarness({
-      save: createSave({ researchData: 10 }),
+      save: createSave({
+        parts: Number.MAX_SAFE_INTEGER - 5,
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
     });
     const event = { type: "run-ended", result } as const;
 
@@ -195,7 +238,7 @@ describe("MenuController", () => {
 
     expect(persist).toHaveBeenCalledOnce();
     expect(persist.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
-      researchData: 10,
+      parts: Number.MAX_SAFE_INTEGER,
       bestSurvivalMs: 220_000,
       bestDefeatedEnemies: 27,
     }));
@@ -203,8 +246,14 @@ describe("MenuController", () => {
     expect(actions.restart).toHaveBeenCalledOnce();
   });
 
-  it("연구 데이터가 충분할 때만 카드를 해금하고 같은 카드를 다시 구매하지 않는다", () => {
-    const { controller, persist, view } = createHarness({ save: createSave({ researchData: 100 }) });
+  it("부품이 충분할 때만 카드를 해금하고 같은 카드를 다시 구매하지 않는다", () => {
+    const { controller, persist, view } = createHarness({
+      save: createSave({
+        parts: 100,
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
+    });
 
     controller.handle({ type: "unlock", upgradeId: "chain-lightning" });
     controller.handle({ type: "unlock", upgradeId: "chain-lightning" });
@@ -212,14 +261,41 @@ describe("MenuController", () => {
 
     expect(persist).toHaveBeenCalledOnce();
     expect(persist.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
-      researchData: 0,
+      parts: 0,
       unlockedUpgradeIds: expect.arrayContaining(["chain-lightning"]),
     }));
-    expect(view.starts.at(-1)).toEqual(expect.objectContaining({ researchData: 0 }));
+    expect(view.starts.at(-1)).toEqual(expect.objectContaining({ parts: 0 }));
   });
+
+  it.each(["unknown-upgrade", "__proto__", "constructor"])(
+    "런타임으로 위조된 %s 해금 명령은 저장하거나 화면 상태를 바꾸지 않는다",
+    (upgradeId) => {
+      const { controller, persist, view } = createHarness({
+        save: createSave({
+          parts: 1_000,
+          ownedStarterWeaponIds: ["basic-laser"],
+          equippedStarterWeaponId: "basic-laser",
+        }),
+      });
+      const beforeSave = controller.getSaveData();
+      const beforeStart = view.starts.at(-1);
+      const forgedCommand = JSON.parse(JSON.stringify({ type: "unlock", upgradeId }));
+
+      controller.handle(forgedCommand);
+
+      expect(persist).not.toHaveBeenCalled();
+      expect(controller.getSaveData()).toEqual(beforeSave);
+      expect(view.starts).toHaveLength(1);
+      expect(view.starts.at(-1)).toEqual(beforeStart);
+    },
+  );
 
   it("저장 실패 경고가 표시돼도 재도전을 막지 않는다", () => {
     const { actions, controller, view } = createHarness({
+      save: createSave({
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
       persist: () => ({
         ok: false,
         event: { type: "save-warning", message: "저장 실패" },
@@ -228,7 +304,13 @@ describe("MenuController", () => {
 
     controller.handle({
       type: "run-ended",
-      result: { status: "lost", stageNumber: 1, elapsedMs: 30_000, defeatedEnemies: 3 },
+      result: {
+        status: "lost",
+        stageNumber: 1,
+        elapsedMs: 30_000,
+        defeatedEnemies: 3,
+        earnedParts: 0,
+      },
     });
     controller.handle({ type: "restart" });
 
@@ -251,5 +333,201 @@ describe("MenuController", () => {
       bestSurvivalMs: 12_345,
     }));
     expect(loadSave(storage).bestSurvivalMs).toBe(12_345);
+  });
+
+  it("rejects start and skill unlock commands when no weapon is equipped", () => {
+    const { actions, controller, persist, view } = createHarness({
+      save: createSave({
+        parts: 100,
+        ownedStarterWeaponIds: [],
+        equippedStarterWeaponId: null,
+      }),
+    });
+
+    controller.handle({ type: "start" });
+    controller.handle({ type: "unlock", upgradeId: "chain-lightning" });
+
+    expect(actions.start).not.toHaveBeenCalled();
+    expect(persist).not.toHaveBeenCalled();
+    expect(controller.getSaveData()).toEqual(createSave({
+      parts: 100,
+      ownedStarterWeaponIds: [],
+      equippedStarterWeaponId: null,
+    }));
+    expect(view.starts.at(-1)).toEqual(expect.objectContaining({
+      parts: 100,
+      canStart: false,
+      weaponCards: expect.arrayContaining([
+        expect.objectContaining({
+          id: "basic-laser",
+          owned: false,
+          equipped: false,
+          canBuy: true,
+        }),
+      ]),
+      unlockCards: expect.arrayContaining([
+        expect.objectContaining({ id: "chain-lightning", canUnlock: false }),
+      ]),
+    }));
+  });
+
+  it("purchases the first weapon, equips it, saves once, refreshes the start model, and starts", () => {
+    const { actions, controller, persist, view } = createHarness({
+      save: createSave({
+        parts: 100,
+        ownedStarterWeaponIds: [],
+        equippedStarterWeaponId: null,
+      }),
+    });
+
+    controller.handle({ type: "buy-starter-weapon", weaponId: "basic-laser" });
+
+    expect(persist).toHaveBeenCalledOnce();
+    expect(persist).toHaveBeenCalledWith(expect.objectContaining({
+      parts: 0,
+      ownedStarterWeaponIds: ["basic-laser"],
+      equippedStarterWeaponId: "basic-laser",
+    }));
+    expect(controller.getSaveData()).toEqual(createSave({
+      parts: 0,
+      ownedStarterWeaponIds: ["basic-laser"],
+      equippedStarterWeaponId: "basic-laser",
+    }));
+    expect(view.starts.at(-1)).toEqual(expect.objectContaining({
+      parts: 0,
+      canStart: true,
+      weaponCards: expect.arrayContaining([
+        expect.objectContaining({
+          id: "basic-laser",
+          name: expect.any(String),
+          summary: expect.any(String),
+          cost: 100,
+          owned: true,
+          equipped: true,
+          canBuy: false,
+        }),
+      ]),
+    }));
+
+    controller.handle({ type: "start" });
+
+    expect(actions.start).toHaveBeenCalledOnce();
+    expect(view.gameplayCount).toBe(1);
+  });
+
+  it("equips an owned weapon without spending parts, saves once, and refreshes the start model", () => {
+    const { controller, persist, view } = createHarness({
+      save: createSave({
+        parts: 80,
+        ownedStarterWeaponIds: ["rapid-gun"],
+        equippedStarterWeaponId: null,
+      }),
+    });
+
+    controller.handle({ type: "equip-starter-weapon", weaponId: "rapid-gun" });
+
+    expect(persist).toHaveBeenCalledOnce();
+    expect(controller.getSaveData()).toEqual(createSave({
+      parts: 80,
+      ownedStarterWeaponIds: ["rapid-gun"],
+      equippedStarterWeaponId: "rapid-gun",
+    }));
+    expect(view.starts.at(-1)).toEqual(expect.objectContaining({
+      parts: 80,
+      canStart: true,
+      weaponCards: expect.arrayContaining([
+        expect.objectContaining({ id: "rapid-gun", owned: true, equipped: true, canBuy: false }),
+      ]),
+    }));
+  });
+
+  it("does not save or change state after rejected weapon purchase and equip commands", () => {
+    const { controller, persist, view } = createHarness({
+      save: createSave({
+        parts: 100,
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
+    });
+    const before = controller.getSaveData();
+
+    controller.handle({ type: "buy-starter-weapon", weaponId: "basic-laser" });
+    controller.handle({ type: "equip-starter-weapon", weaponId: "rapid-gun" });
+
+    expect(persist).not.toHaveBeenCalled();
+    expect(controller.getSaveData()).toEqual(before);
+    expect(view.starts).toHaveLength(1);
+  });
+
+  it("adds normal earned parts once and ignores a duplicate run-ended event", () => {
+    const { controller, persist } = createHarness({ save: createSave({ parts: 20 }) });
+    const event = {
+      type: "run-ended",
+      result: {
+        status: "lost",
+        stageNumber: 2,
+        elapsedMs: 30_000,
+        defeatedEnemies: 4,
+        earnedParts: 17,
+      },
+    } as const;
+
+    controller.handle(event);
+    controller.handle(event);
+
+    expect(persist).toHaveBeenCalledOnce();
+    expect(persist).toHaveBeenCalledWith(expect.objectContaining({ parts: 37 }));
+    expect(controller.getSaveData().parts).toBe(37);
+  });
+
+  it("builds start controls from parts, equipped weapons, and unlock state", () => {
+    const chainLightningCost = LOCKED_UPGRADE_COSTS["chain-lightning"]!;
+    const piercingCoreCost = LOCKED_UPGRADE_COSTS["piercing-core"]!;
+    const { view: lowPartsView } = createHarness({
+      save: createSave({
+        parts: 99,
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
+    });
+    const { view: equippedView } = createHarness({
+      save: createSave({
+        parts: chainLightningCost,
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
+    });
+    const { view: unlockedView } = createHarness({
+      save: createSave({
+        parts: piercingCoreCost,
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+        unlockedUpgradeIds: [...DEFAULT_SAVE.unlockedUpgradeIds, "chain-lightning"],
+      }),
+    });
+
+    const lowPartsModel = lowPartsView.starts.at(-1)!;
+    const equippedModel = equippedView.starts.at(-1)!;
+    const unlockedModel = unlockedView.starts.at(-1)!;
+
+    expect(lowPartsModel.weaponCards.find((card) => card.id === "rapid-gun")?.canBuy).toBe(false);
+    expect(equippedModel.unlockCards.find((card) => card.id === "chain-lightning")?.canUnlock).toBe(true);
+    expect(equippedModel.unlockCards.find((card) => card.id === "piercing-core")?.canUnlock).toBe(false);
+    expect(unlockedModel.unlockCards.find((card) => card.id === "chain-lightning")?.canUnlock).toBe(false);
+  });
+
+  it("returns independent owned weapon and unlocked skill arrays", () => {
+    const expected = createSave({
+      ownedStarterWeaponIds: ["basic-laser"],
+      equippedStarterWeaponId: "basic-laser",
+      unlockedUpgradeIds: [...DEFAULT_SAVE.unlockedUpgradeIds, "chain-lightning"],
+    });
+    const { controller } = createHarness({ save: expected });
+    const exposedSave = controller.getSaveData();
+
+    exposedSave.ownedStarterWeaponIds.push("rapid-gun");
+    exposedSave.unlockedUpgradeIds.push("piercing-core");
+
+    expect(controller.getSaveData()).toEqual(expected);
   });
 });

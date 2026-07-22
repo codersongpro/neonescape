@@ -1,5 +1,14 @@
-import type { DeepReadonly, RunResult, RunState, SessionEvent, UpgradeId } from "../core/types";
+import type {
+  DeepReadonly,
+  RunResult,
+  RunState,
+  SessionEvent,
+  StarterWeaponId,
+  UpgradeId,
+} from "../core/types";
+import { STARTER_WEAPON_DEFINITIONS, STARTER_WEAPON_IDS } from "../data/starterWeapons";
 import { UPGRADE_DEFINITIONS } from "../data/upgrades";
+import { equipStarterWeapon, purchaseStarterWeapon } from "../systems/StarterWeaponSystem";
 import {
   LOCKED_UPGRADE_COSTS,
   type SaveData,
@@ -15,9 +24,21 @@ export interface UnlockCardViewModel {
   canUnlock: boolean;
 }
 
+export interface WeaponCardViewModel {
+  id: StarterWeaponId;
+  name: string;
+  summary: string;
+  cost: number;
+  owned: boolean;
+  equipped: boolean;
+  canBuy: boolean;
+}
+
 export interface StartViewModel {
-  researchData: number;
+  parts: number;
+  weaponCards: readonly WeaponCardViewModel[];
   unlockCards: readonly UnlockCardViewModel[];
+  canStart: boolean;
 }
 
 export interface ResultViewModel {
@@ -51,7 +72,9 @@ export type MenuCommand =
   | { type: "quit" }
   | { type: "select-upgrade"; index: number }
   | { type: "continue-stage" }
-  | { type: "unlock"; upgradeId: UpgradeId };
+  | { type: "unlock"; upgradeId: UpgradeId }
+  | { type: "buy-starter-weapon"; weaponId: StarterWeaponId }
+  | { type: "equip-starter-weapon"; weaponId: StarterWeaponId };
 
 export interface MenuControllerOptions {
   view: MenuViewPort;
@@ -108,6 +131,12 @@ export class MenuController {
       case "unlock":
         this.unlockUpgrade(event.upgradeId);
         return;
+      case "buy-starter-weapon":
+        this.buyStarterWeapon(event.weaponId);
+        return;
+      case "equip-starter-weapon":
+        this.equipStarterWeapon(event.weaponId);
+        return;
       case "level-up":
         this.showUpgrade(this.actions.getState().upgradeChoices);
         return;
@@ -163,6 +192,11 @@ export class MenuController {
   }
 
   private beginRun(command: "start" | "restart"): void {
+    if (this.saveData.equippedStarterWeaponId === null) {
+      this.showStart();
+      return;
+    }
+
     this.runStarted = true;
     this.runEndedHandled = false;
     this.lastResult = undefined;
@@ -181,23 +215,49 @@ export class MenuController {
       this.saveData.bestDefeatedEnemies,
       result.defeatedEnemies,
     );
+    this.saveData.parts = Math.min(
+      Number.MAX_SAFE_INTEGER,
+      this.saveData.parts + result.earnedParts,
+    );
     this.lastResult = { result };
     this.showResult(this.lastResult);
     this.handleSaveResult(this.persist(cloneSave(this.saveData)));
   }
 
   private unlockUpgrade(upgradeId: UpgradeId): void {
+    if (this.saveData.equippedStarterWeaponId === null) return;
+
+    if (!Object.hasOwn(LOCKED_UPGRADE_COSTS, upgradeId)) return;
+
     const cost = LOCKED_UPGRADE_COSTS[upgradeId];
     if (
-      cost === undefined ||
+      typeof cost !== "number" ||
+      !Number.isFinite(cost) ||
+      cost < 0 ||
       this.saveData.unlockedUpgradeIds.includes(upgradeId) ||
-      this.saveData.researchData < cost
+      this.saveData.parts < cost
     ) {
       return;
     }
 
-    this.saveData.researchData -= cost;
+    this.saveData.parts -= cost;
     this.saveData.unlockedUpgradeIds.push(upgradeId);
+    const saveResult = this.persist(cloneSave(this.saveData));
+    this.showStart();
+    this.handleSaveResult(saveResult);
+  }
+
+  private buyStarterWeapon(weaponId: StarterWeaponId): void {
+    if (!purchaseStarterWeapon(this.saveData, weaponId)) return;
+
+    const saveResult = this.persist(cloneSave(this.saveData));
+    this.showStart();
+    this.handleSaveResult(saveResult);
+  }
+
+  private equipStarterWeapon(weaponId: StarterWeaponId): void {
+    if (!equipStarterWeapon(this.saveData, weaponId)) return;
+
     const saveResult = this.persist(cloneSave(this.saveData));
     this.showStart();
     this.handleSaveResult(saveResult);
@@ -247,6 +307,21 @@ export class MenuController {
   }
 
   private buildStartViewModel(): StartViewModel {
+    const canStart = this.saveData.equippedStarterWeaponId !== null;
+    const weaponCards = STARTER_WEAPON_IDS.map((id) => {
+      const definition = STARTER_WEAPON_DEFINITIONS[id];
+      const owned = this.saveData.ownedStarterWeaponIds.includes(id);
+
+      return {
+        id,
+        name: definition.name,
+        summary: definition.summary,
+        cost: definition.cost,
+        owned,
+        equipped: this.saveData.equippedStarterWeaponId === id,
+        canBuy: !owned && this.saveData.parts >= definition.cost,
+      };
+    });
     const unlockCards = (Object.entries(LOCKED_UPGRADE_COSTS) as [UpgradeId, number][]).map(
       ([id, cost]) => ({
         id,
@@ -255,13 +330,15 @@ export class MenuController {
         cost,
         unlocked: this.saveData.unlockedUpgradeIds.includes(id),
         canUnlock:
-          !this.saveData.unlockedUpgradeIds.includes(id) && this.saveData.researchData >= cost,
+          canStart && !this.saveData.unlockedUpgradeIds.includes(id) && this.saveData.parts >= cost,
       }),
     );
 
     return {
-      researchData: this.saveData.researchData,
+      parts: this.saveData.parts,
+      weaponCards,
       unlockCards,
+      canStart,
     };
   }
 }
@@ -269,8 +346,10 @@ export class MenuController {
 function cloneSave(saveData: SaveData): SaveData {
   return {
     schemaVersion: saveData.schemaVersion,
-    researchData: saveData.researchData,
+    parts: saveData.parts,
     unlockedUpgradeIds: [...saveData.unlockedUpgradeIds],
+    ownedStarterWeaponIds: [...saveData.ownedStarterWeaponIds],
+    equippedStarterWeaponId: saveData.equippedStarterWeaponId,
     bestSurvivalMs: saveData.bestSurvivalMs,
     bestDefeatedEnemies: saveData.bestDefeatedEnemies,
     settings: { ...saveData.settings },

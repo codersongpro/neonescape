@@ -1,4 +1,5 @@
 import type { RunResult, UpgradeId } from "../core/types";
+import { UPGRADE_DEFINITIONS } from "../data/upgrades";
 import type {
   MenuCommand,
   MenuViewPort,
@@ -6,20 +7,8 @@ import type {
   StartViewModel,
 } from "./MenuController";
 
-const UPGRADE_LABELS: Readonly<Record<UpgradeId, string>> = {
-  overcharge: "과충전",
-  "rapid-fire": "연사 회로",
-  "chain-lightning": "연쇄 전류",
-  "piercing-core": "관통 코어",
-  "dash-drive": "부스트 구동기",
-  "pickup-field": "수집장",
-  "shield-generator": "보호막 생성기",
-  "bio-repair": "생체 수복",
-};
-
 export class DomMenuView implements MenuViewPort {
   public readonly startElement: HTMLElement;
-  public readonly researchElement: HTMLElement;
   public readonly upgradeElement: HTMLElement;
   public readonly pauseElement: HTMLElement;
   public readonly stageShopElement: HTMLElement;
@@ -28,44 +17,67 @@ export class DomMenuView implements MenuViewPort {
   public readonly assetErrorElement: HTMLElement;
   public readonly orientationElement: HTMLElement;
 
-  private readonly researchBalance: HTMLElement;
-  private readonly researchOptions: HTMLElement;
+  private readonly lobbyBalance: HTMLElement;
+  private readonly weaponOptions: HTMLElement;
+  private readonly skillOptions: HTMLElement;
+  private readonly startButton: HTMLButtonElement;
   private readonly upgradeButtons: HTMLButtonElement[];
   private readonly resultText: HTMLElement;
   private readonly saveWarningText: HTMLElement;
   private readonly assetErrorText: HTMLElement;
   private readonly cleanupListeners: (() => void)[] = [];
-  private researchCleanupListeners: (() => void)[] = [];
+  private lobbyCleanupListeners: (() => void)[] = [];
 
   constructor(
     private readonly onCommand: (command: MenuCommand) => void,
     onRetryAssets: () => void,
   ) {
-    this.startElement = this.createRegion("game-start", "작전 시작");
+    this.startElement = this.createRegion("game-start", "게임 시작");
+    const lobbyContent = document.createElement("div");
+    lobbyContent.className = "lobby-content";
+
+    const lobbyHeader = document.createElement("header");
+    lobbyHeader.className = "lobby-header";
     const title = document.createElement("h1");
     title.className = "menu-title";
     title.textContent = "NEON ESCAPE";
-    this.startElement.append(
-      title,
-      this.createText("격리구역 회수 작전"),
-      this.createButton("솔로 작전 시작", () => this.onCommand({ type: "start" })),
+    const subtitle = this.createText("네온 시티");
+    subtitle.classList.add("lobby-subtitle");
+    this.lobbyBalance = this.createText("");
+    this.lobbyBalance.classList.add("lobby-balance");
+    this.lobbyBalance.setAttribute("aria-live", "polite");
+    lobbyHeader.append(title, subtitle, this.lobbyBalance);
+
+    const weaponShop = document.createElement("section");
+    weaponShop.className = "lobby-section weapon-shop";
+    weaponShop.append(this.createSectionHeading("무기 상점"));
+    this.weaponOptions = document.createElement("div");
+    this.weaponOptions.className = "weapon-options";
+    weaponShop.append(this.weaponOptions);
+
+    const skillShop = document.createElement("section");
+    skillShop.className = "lobby-section skill-shop";
+    skillShop.append(this.createSectionHeading("스킬 상점"));
+    this.skillOptions = document.createElement("div");
+    this.skillOptions.className = "skill-options";
+    skillShop.append(this.skillOptions);
+
+    const lobbyActions = document.createElement("div");
+    lobbyActions.className = "lobby-actions";
+    this.startButton = this.createButton("무기를 먼저 구매하세요", () =>
+      this.onCommand({ type: "start" }),
     );
+    this.startButton.classList.add("lobby-start-button");
+    this.startButton.disabled = true;
+    lobbyActions.append(this.startButton);
 
-    this.researchElement = this.createRegion("game-research", "연구 해금");
-    const researchHeader = document.createElement("div");
-    researchHeader.className = "research-header";
-    const researchTitle = this.createText("연구 해금");
-    researchTitle.classList.add("menu-heading");
-    this.researchBalance = this.createText("");
-    researchHeader.append(researchTitle, this.researchBalance);
-    this.researchOptions = document.createElement("div");
-    this.researchOptions.className = "research-options";
-    this.researchElement.append(researchHeader, this.researchOptions);
+    lobbyContent.append(lobbyHeader, weaponShop, skillShop, lobbyActions);
+    this.startElement.append(lobbyContent);
 
-    this.upgradeElement = this.createRegion("game-upgrade", "강화 선택");
-    this.upgradeElement.append(this.createHeading("강화 선택"));
+    this.upgradeElement = this.createRegion("game-upgrade", "레벨업 보상");
+    this.upgradeElement.append(this.createHeading("레벨업 보상"));
     this.upgradeButtons = [0, 1, 2].map((index) => {
-      const button = this.createButton("강화", () =>
+      const button = this.createButton("보상 선택", () =>
         this.onCommand({ type: "select-upgrade", index }),
       );
       this.upgradeElement.append(button);
@@ -76,7 +88,7 @@ export class DomMenuView implements MenuViewPort {
     this.pauseElement.append(
       this.createHeading("일시정지"),
       this.createButton("계속", () => this.onCommand({ type: "resume" })),
-      this.createButton("작전 종료", () => this.onCommand({ type: "quit" })),
+      this.createButton("게임 나가기", () => this.onCommand({ type: "quit" })),
     );
 
     this.stageShopElement = this.createRegion("game-stage-shop", "상점 대기");
@@ -86,14 +98,14 @@ export class DomMenuView implements MenuViewPort {
       this.createButton("다음 스테이지", () => this.onCommand({ type: "continue-stage" })),
     );
 
-    this.resultElement = this.createRegion("game-result", "작전 결과");
+    this.resultElement = this.createRegion("game-result", "게임 결과");
     this.resultElement.setAttribute("aria-live", "polite");
     this.resultText = this.createText("");
     this.resultElement.append(
-      this.createHeading("작전 결과"),
+      this.createHeading("게임 결과"),
       this.resultText,
       this.createButton("재도전", () => this.onCommand({ type: "restart" })),
-      this.createButton("기지로 복귀", () => this.onCommand({ type: "quit" })),
+      this.createButton("로비로 돌아가기", () => this.onCommand({ type: "quit" })),
     );
 
     this.saveWarningElement = this.createRegion("game-save-warning", "저장 경고");
@@ -101,11 +113,11 @@ export class DomMenuView implements MenuViewPort {
     this.saveWarningText = this.createText("");
     this.saveWarningElement.append(this.saveWarningText);
 
-    this.assetErrorElement = this.createRegion("game-asset-error", "에셋 오류");
+    this.assetErrorElement = this.createRegion("game-asset-error", "게임 파일 오류");
     this.assetErrorElement.setAttribute("aria-live", "assertive");
     this.assetErrorText = this.createText("");
     this.assetErrorElement.append(
-      this.createHeading("에셋 오류"),
+      this.createHeading("게임 파일 오류"),
       this.assetErrorText,
       this.createButton("다시 시도", onRetryAssets),
     );
@@ -123,7 +135,6 @@ export class DomMenuView implements MenuViewPort {
   appendTo(root: HTMLElement): void {
     root.append(
       this.startElement,
-      this.researchElement,
       this.upgradeElement,
       this.pauseElement,
       this.stageShopElement,
@@ -138,26 +149,80 @@ export class DomMenuView implements MenuViewPort {
     this.hideFlowRegions();
     this.saveWarningElement.hidden = true;
     this.startElement.hidden = false;
-    this.researchElement.hidden = false;
-    this.researchBalance.textContent = `보유 연구 데이터 ${model.researchData}`;
-    this.researchCleanupListeners.forEach((cleanup) => cleanup());
-    this.researchCleanupListeners = [];
-    this.researchOptions.replaceChildren();
+    this.lobbyBalance.textContent = `보유 부품 ${model.parts}`;
+    this.startButton.disabled = !model.canStart;
+    this.startButton.textContent = model.canStart ? "게임 시작" : "무기를 먼저 구매하세요";
+    this.lobbyCleanupListeners.forEach((cleanup) => cleanup());
+    this.lobbyCleanupListeners = [];
+    this.weaponOptions.replaceChildren();
+    this.skillOptions.replaceChildren();
+
+    model.weaponCards.forEach((card) => {
+      const option = document.createElement("article");
+      option.className = "weapon-option";
+      if (card.equipped) option.classList.add("is-equipped");
+
+      const header = document.createElement("div");
+      header.className = "product-header";
+      const name = this.createProductName(card.name);
+      const price = this.createText(`${card.cost} 부품`);
+      price.classList.add("product-price");
+      header.append(name, price);
+
+      const summary = this.createText(card.summary);
+      summary.classList.add("product-description");
+      const button = document.createElement("button");
+      button.type = "button";
+
+      if (card.equipped) {
+        button.textContent = "장착 중";
+        button.disabled = true;
+      } else if (card.owned) {
+        button.textContent = "장착하기";
+        this.addLobbyCommand(button, {
+          type: "equip-starter-weapon",
+          weaponId: card.id,
+        });
+      } else if (card.canBuy) {
+        button.textContent = `${card.cost} 부품으로 구매`;
+        this.addLobbyCommand(button, {
+          type: "buy-starter-weapon",
+          weaponId: card.id,
+        });
+      } else {
+        button.textContent = "부품 부족";
+        button.disabled = true;
+      }
+
+      option.append(header, summary, button);
+      this.weaponOptions.append(option);
+    });
 
     model.unlockCards.forEach((card) => {
-      const option = document.createElement("div");
-      option.className = "research-option";
-      const name = this.createText(card.name);
-      name.classList.add("research-name");
+      const option = document.createElement("article");
+      option.className = "skill-option";
+      const name = this.createProductName(card.name);
       const description = this.createText(card.description);
-      description.classList.add("research-description");
-      const button = this.createResearchButton(
-        card.unlocked ? "해금 완료" : `${card.cost} 해금`,
-        () => this.onCommand({ type: "unlock", upgradeId: card.id }),
-      );
-      button.disabled = card.unlocked || !card.canUnlock;
+      description.classList.add("product-description");
+      const button = document.createElement("button");
+      button.type = "button";
+
+      if (card.unlocked) {
+        button.textContent = "보유 중";
+        button.disabled = true;
+      } else if (!model.canStart) {
+        button.textContent = "무기 구매 후 이용";
+        button.disabled = true;
+      } else if (card.canUnlock) {
+        button.textContent = `${card.cost} 부품으로 구매`;
+        this.addLobbyCommand(button, { type: "unlock", upgradeId: card.id });
+      } else {
+        button.textContent = "부품 부족";
+        button.disabled = true;
+      }
+
       option.append(name, description, button);
-      this.researchOptions.append(option);
+      this.skillOptions.append(option);
     });
   }
 
@@ -171,7 +236,8 @@ export class DomMenuView implements MenuViewPort {
     this.upgradeElement.hidden = false;
     this.upgradeButtons.forEach((button, index) => {
       const upgradeId = choices[index];
-      button.textContent = upgradeId === undefined ? "강화" : UPGRADE_LABELS[upgradeId];
+      button.textContent =
+        upgradeId === undefined ? "보상 선택" : UPGRADE_DEFINITIONS[upgradeId].name;
       button.hidden = upgradeId === undefined;
     });
   }
@@ -211,10 +277,9 @@ export class DomMenuView implements MenuViewPort {
   }
 
   destroy(): void {
-    this.researchCleanupListeners.forEach((cleanup) => cleanup());
+    this.lobbyCleanupListeners.forEach((cleanup) => cleanup());
     this.cleanupListeners.forEach((cleanup) => cleanup());
     this.startElement.remove();
-    this.researchElement.remove();
     this.upgradeElement.remove();
     this.pauseElement.remove();
     this.stageShopElement.remove();
@@ -226,7 +291,6 @@ export class DomMenuView implements MenuViewPort {
 
   private hideFlowRegions(): void {
     this.startElement.hidden = true;
-    this.researchElement.hidden = true;
     this.upgradeElement.hidden = true;
     this.pauseElement.hidden = true;
     this.stageShopElement.hidden = true;
@@ -246,6 +310,20 @@ export class DomMenuView implements MenuViewPort {
     return element;
   }
 
+  private createSectionHeading(text: string): HTMLElement {
+    const element = document.createElement("h2");
+    element.className = "lobby-section-title";
+    element.textContent = text;
+    return element;
+  }
+
+  private createProductName(text: string): HTMLElement {
+    const element = document.createElement("h3");
+    element.className = "menu-text product-name";
+    element.textContent = text;
+    return element;
+  }
+
   private createText(text: string): HTMLElement {
     const element = document.createElement("p");
     element.className = "menu-text";
@@ -262,13 +340,10 @@ export class DomMenuView implements MenuViewPort {
     return button;
   }
 
-  private createResearchButton(text: string, onClick: () => void): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = text;
+  private addLobbyCommand(button: HTMLButtonElement, command: MenuCommand): void {
+    const onClick = () => this.onCommand(command);
     button.addEventListener("click", onClick);
-    this.researchCleanupListeners.push(() => button.removeEventListener("click", onClick));
-    return button;
+    this.lobbyCleanupListeners.push(() => button.removeEventListener("click", onClick));
   }
 }
 

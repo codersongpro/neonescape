@@ -1,71 +1,40 @@
-# 작업 4 보고서: 지상·비행 스테이지 렌더링
+# Task 4 보고서: 새 게임 무기 적용과 획득 부품 반환
 
-## RED 증거
+## RED
 
-명령:
+- 실행 명령: `npm.cmd run test:run -- src/systems/RunResultSystem.test.ts src/core/GameSession.test.ts`
+- 결과: 실패, 테스트 44개 중 6개 실패
+- 확인 내용:
+  - `RunResult`에 `earnedParts`가 없어 종료 결과 기대값과 안전 정수 정규화 테스트가 실패했습니다.
+  - 새 `GameSession`에 `wave-cannon`을 장착해도 공격력이 기본값 10으로 남아 무기 적용 테스트가 실패했습니다.
 
-```powershell
-npm.cmd run test:run -- src/data/assetManifest.test.ts src/game/scenes/GameScene.test.ts
-```
+## GREEN
 
-결과: 2개 테스트 파일 실패, 4개 테스트 실패, 2개 테스트 통과.
-
-예상된 실패 이유:
-
-- `ASSET_MANIFEST`가 요구된 20개가 아닌 7개 항목만 제공하여 새 에셋 경로 13개가 없었습니다.
-- `GameScene`이 스테이지 매핑 텍스처 `stage-lab-floor` 대신 `facility-floor`를 생성했습니다.
-- 비행 배경 스크롤이 없어 100 ms 업데이트 뒤에도 `tilePositionY`가 `-8`이 아닌 `0`이었습니다.
-
-첫 RED 시도에서는 기존 수명주기 테스트 픽스처가 이전 탈출구 런타임 데이터를 제공하지 않는 문제도 드러났습니다. 최종 RED 전에 픽스처를 보정했으며, 이번 작업은 요구사항대로 탈출구 렌더링을 제거합니다.
-
-## GREEN 증거
-
-핵심 명령:
-
-```powershell
-npm.cmd run test:run -- src/data/assetManifest.test.ts src/game/scenes/GameScene.test.ts
-```
-
-결과: 2개 테스트 파일 통과, 6개 테스트 통과.
-
-요구된 집중 명령:
-
-```powershell
-npm.cmd run test:run -- src/data/assetManifest.test.ts src/game/scenes/BootScene.test.ts src/game/scenes/GameScene.test.ts
-```
-
-결과: 3개 테스트 파일 통과, 8개 테스트 통과.
+- `RunResult.earnedParts`를 추가하고, `state.researchData`를 음수가 아닌 안전한 정수로 정규화해 종료 결과에 넣었습니다.
+- `GameSession` 생성자와 `restart`가 공통 `resetRun` 경로를 사용하도록 정리했습니다.
+- 공통 초기화는 매번 새 기본 상태를 만든 뒤 장착 무기 효과를 한 번만 적용합니다.
+- 장착 무기가 없을 때는 기본 공격력과 공격 간격을 유지합니다.
+- GREEN 실행 결과: 집중 테스트 44개 통과
 
 ## 변경 파일
 
-- `src/data/assetManifest.ts`
-- `src/data/assetManifest.test.ts`
-- `src/game/scenes/GameScene.ts`
-- `src/game/scenes/GameScene.test.ts`
-- `public/assets/sprites/ship-hull-tier-0.png`
-- `public/assets/sprites/enemy-ground-boss.png`
-- `public/assets/sprites/enemy-flight-boss.png`
-- `public/assets/sprites/enemy-flight-chaser.png`
-- `public/assets/sprites/enemy-flight-dasher.png`
-- `public/assets/sprites/enemy-flight-shooter.png`
-- `public/assets/sprites/enemy-flight-elite.png`
-- `public/assets/environment/stage-lab-floor.png`
-- `public/assets/environment/stage-neon-sky.png`
-- `public/assets/environment/stage-rain-alley.png`
-- `public/assets/environment/stage-asteroid-field.png`
-- `public/assets/environment/stage-robot-factory.png`
-- `public/assets/environment/stage-enemy-fleet.png`
+- `src/core/types.ts`
+- `src/systems/RunResultSystem.ts`
+- `src/systems/RunResultSystem.test.ts`
+- `src/core/GameSession.ts`
+- `src/core/GameSession.test.ts`
+- `src/ui/MenuController.test.ts`
 - `.superpowers/sdd/task-4-report.md`
 
-## 자체 검토
+## 검증 결과
 
-- 새 에셋 키가 정확한 `/assets/` 공개 경로를 가리키며 13개 PNG 파일이 모두 존재함을 확인했습니다.
-- 배경 TileSprite를 하나만 생성하고 스테이지 변경 시 `setTexture`로 갱신함을 확인했습니다.
-- 지상에서 비행 모드로 전환할 때 플레이어와 추적자 스프라이트가 재사용됨을 확인했습니다.
-- 비행 모드가 비행 텍스처와 80 px 플레이어 크기를 사용하고, 배경을 스크롤하며, `Math.min(0.25, cycle * 0.04)` 상한의 cycle tint를 적용함을 확인했습니다.
-- 탈출구 레이어와 탈출구 렌더 호출이 제거됐음을 확인했습니다.
-- `git diff --check`가 공백 오류 없이 끝났고 범위 밖 소스 파일이 변경되지 않았음을 확인했습니다.
+| 검증 | 결과 |
+| --- | --- |
+| `npm.cmd run test:run -- src/systems/RunResultSystem.test.ts src/core/GameSession.test.ts` | 테스트 44개 통과 |
+| `npm.cmd run test:run -- src/ui/MenuController.test.ts` | 테스트 10개 통과 |
+| `npm.cmd run typecheck` | 통과 |
+| `git diff --check` | 통과 |
 
 ## 우려사항
 
-- 작업 요구사항이 후속 UI/Save 작업의 기존 범위 밖 오류를 명시하므로 전체 `typecheck`는 실행하지 않았습니다. 요구된 집중 테스트는 통과했습니다.
+- 이번 작업은 결과 경계와 실행 초기화만 다룹니다. 획득 부품을 저장 데이터에 반영하거나 메뉴에서 표시하는 기능은 소유 범위 밖이므로 변경하지 않았습니다.

@@ -25,6 +25,8 @@ export type UpgradeId =
   | "shield-generator"
   | "bio-repair";
 
+export type StarterWeaponId = "basic-laser" | "rapid-gun" | "wave-cannon";
+
 export interface PlayerCombatStats {
   moveSpeed: number;
   attackIntervalMs: number;
@@ -170,6 +172,7 @@ export interface RunResult {
   stageNumber: number;
   elapsedMs: number;
   defeatedEnemies: number;
+  earnedParts: number;
 }
 
 export interface SaveWarningEvent {

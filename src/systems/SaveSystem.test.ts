@@ -25,9 +25,11 @@ function loadStoredSave(overrides: Record<string, unknown>) {
   storage.setItem(
     SAVE_KEY,
     JSON.stringify({
-      schemaVersion: 1,
-      researchData: 10,
+      schemaVersion: 2,
+      parts: 10,
       unlockedUpgradeIds: [],
+      ownedStarterWeaponIds: ["basic-laser"],
+      equippedStarterWeaponId: "basic-laser",
       bestSurvivalMs: 120_000,
       bestDefeatedEnemies: 20,
       settings: { volume: 0.4, muted: false, screenShake: true },
@@ -43,7 +45,7 @@ describe("loadSave", () => {
     const first = loadSave(storage);
     const second = loadSave(storage);
 
-    first.researchData = 99;
+    first.parts = 99;
     first.unlockedUpgradeIds.push("chain-lightning");
     first.settings.volume = 0;
 
@@ -84,13 +86,24 @@ describe("loadSave", () => {
     expect(save).not.toBe(DEFAULT_SAVE);
   });
 
-  it("정상 저장값을 읽고 초기 해금 강화는 항상 유지한다", () => {
+  it("새 저장은 첫 무기 구매용 부품 100개와 빈 무기 상태를 만든다", () => {
+    const save = loadSave(new MemoryStorage());
+
+    expect(save).toEqual(expect.objectContaining({
+      schemaVersion: 2,
+      parts: 100,
+      ownedStarterWeaponIds: [],
+      equippedStarterWeaponId: null,
+    }));
+  });
+
+  it("버전 1 저장은 기록을 보존하고 첫 구매 가능 금액만 보충한다", () => {
     const storage = new MemoryStorage();
     storage.setItem(
       SAVE_KEY,
       JSON.stringify({
         schemaVersion: 1,
-        researchData: 321,
+        researchData: 40,
         unlockedUpgradeIds: ["shield-generator"],
         bestSurvivalMs: 123_456,
         bestDefeatedEnemies: 42,
@@ -98,20 +111,74 @@ describe("loadSave", () => {
       }),
     );
 
-    expect(loadSave(storage)).toEqual({
-      schemaVersion: 1,
-      researchData: 321,
+    expect(loadSave(storage)).toEqual(expect.objectContaining({
+      schemaVersion: 2,
+      parts: 100,
+      ownedStarterWeaponIds: [],
+      equippedStarterWeaponId: null,
       unlockedUpgradeIds: [...INITIAL_UNLOCKED_UPGRADE_IDS, "shield-generator"],
       bestSurvivalMs: 123_456,
       bestDefeatedEnemies: 42,
       settings: { volume: 0.4, muted: true, screenShake: false },
-    });
+    }));
+  });
+
+  it("버전 1의 100보다 큰 연구 데이터는 같은 수량의 부품으로 보존한다", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(SAVE_KEY, JSON.stringify({
+      schemaVersion: 1,
+      researchData: 275,
+      unlockedUpgradeIds: [],
+      bestSurvivalMs: 0,
+      bestDefeatedEnemies: 0,
+      settings: { volume: 0.7, muted: false, screenShake: true },
+    }));
+
+    expect(loadSave(storage).parts).toBe(275);
+  });
+
+  it("버전 2의 부품 0은 다시 100으로 채우지 않는다", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(SAVE_KEY, JSON.stringify({
+      ...DEFAULT_SAVE,
+      parts: 0,
+    }));
+
+    expect(loadSave(storage).parts).toBe(0);
+  });
+
+  it("보유하지 않은 장착 무기와 알 수 없는 무기 ID를 개별 복구한다", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(SAVE_KEY, JSON.stringify({
+      ...DEFAULT_SAVE,
+      ownedStarterWeaponIds: ["rapid-gun", "unknown"],
+      equippedStarterWeaponId: "wave-cannon",
+    }));
+
+    expect(loadSave(storage)).toEqual(expect.objectContaining({
+      ownedStarterWeaponIds: ["rapid-gun"],
+      equippedStarterWeaponId: null,
+    }));
+  });
+
+  it("버전 2 저장의 중복 기본 무기 ID를 한 번만 보존한다", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(SAVE_KEY, JSON.stringify({
+      ...DEFAULT_SAVE,
+      ownedStarterWeaponIds: ["basic-laser", "rapid-gun", "basic-laser"],
+      equippedStarterWeaponId: "rapid-gun",
+    }));
+
+    expect(loadSave(storage)).toEqual(expect.objectContaining({
+      ownedStarterWeaponIds: ["basic-laser", "rapid-gun"],
+      equippedStarterWeaponId: "rapid-gun",
+    }));
   });
 
   it.each([
     ["JSON 문법 오류", "{"],
     ["객체가 아닌 JSON", "[]"],
-    ["지원하지 않는 스키마", JSON.stringify({ schemaVersion: 2 })],
+    ["지원하지 않는 스키마", JSON.stringify({ schemaVersion: 3 })],
   ])("%s는 전체 기본값으로 복구한다", (_title, raw) => {
     const storage = new MemoryStorage();
     storage.setItem(SAVE_KEY, raw);
@@ -124,9 +191,11 @@ describe("loadSave", () => {
     storage.setItem(
       SAVE_KEY,
       JSON.stringify({
-        schemaVersion: 1,
-        researchData: "100",
+        schemaVersion: 2,
+        parts: "100",
         unlockedUpgradeIds: ["chain-lightning", "chain-lightning", "unknown-upgrade"],
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
         bestSurvivalMs: -1,
         bestDefeatedEnemies: Number.POSITIVE_INFINITY,
         settings: { volume: 1.1, muted: "false", screenShake: false },
@@ -135,7 +204,7 @@ describe("loadSave", () => {
 
     const save = loadSave(storage);
 
-    expect(save.researchData).toBe(DEFAULT_SAVE.researchData);
+    expect(save.parts).toBe(DEFAULT_SAVE.parts);
     expect(save.bestSurvivalMs).toBe(DEFAULT_SAVE.bestSurvivalMs);
     expect(save.bestDefeatedEnemies).toBe(DEFAULT_SAVE.bestDefeatedEnemies);
     expect(save.unlockedUpgradeIds).toEqual([...INITIAL_UNLOCKED_UPGRADE_IDS, "chain-lightning"]);
@@ -148,20 +217,20 @@ describe("loadSave", () => {
 
   it("연구 데이터와 최고 처치 수는 MAX_SAFE_INTEGER 경계까지 허용한다", () => {
     const save = loadStoredSave({
-      researchData: Number.MAX_SAFE_INTEGER,
+      parts: Number.MAX_SAFE_INTEGER,
       bestDefeatedEnemies: Number.MAX_SAFE_INTEGER,
     });
 
-    expect(save.researchData).toBe(Number.MAX_SAFE_INTEGER);
+    expect(save.parts).toBe(Number.MAX_SAFE_INTEGER);
     expect(save.bestDefeatedEnemies).toBe(Number.MAX_SAFE_INTEGER);
   });
 
   it.each([0.5, -1, Number.MAX_SAFE_INTEGER + 1, Number.MAX_VALUE])(
     "연구 데이터 %s는 안전한 0 이상 정수가 아니면 기본값으로 복구한다",
-    (researchData) => {
-      const save = loadStoredSave({ researchData });
+    (parts) => {
+      const save = loadStoredSave({ parts });
 
-      expect(save.researchData).toBe(DEFAULT_SAVE.researchData);
+      expect(save.parts).toBe(DEFAULT_SAVE.parts);
       expect(save.bestDefeatedEnemies).toBe(20);
     },
   );
@@ -172,7 +241,7 @@ describe("loadSave", () => {
       const save = loadStoredSave({ bestDefeatedEnemies });
 
       expect(save.bestDefeatedEnemies).toBe(DEFAULT_SAVE.bestDefeatedEnemies);
-      expect(save.researchData).toBe(10);
+      expect(save.parts).toBe(10);
     },
   );
 
@@ -197,9 +266,11 @@ describe("writeSave", () => {
   it("저장 전에도 같은 정규화를 적용해 안전한 JSON만 기록한다", () => {
     const storage = new MemoryStorage();
     const result = writeSave(storage, {
-      schemaVersion: 1,
-      researchData: -1,
+      schemaVersion: 2,
+      parts: -1,
       unlockedUpgradeIds: ["piercing-core", "piercing-core", "unknown-upgrade"] as never[],
+      ownedStarterWeaponIds: ["basic-laser", "unknown"] as never[],
+      equippedStarterWeaponId: "unknown" as never,
       bestSurvivalMs: Number.NaN,
       bestDefeatedEnemies: 8,
       settings: { volume: 2, muted: false, screenShake: true },
@@ -207,9 +278,11 @@ describe("writeSave", () => {
 
     expect(result).toEqual({ ok: true });
     expect(loadSave(storage)).toEqual({
-      schemaVersion: 1,
-      researchData: DEFAULT_SAVE.researchData,
+      schemaVersion: 2,
+      parts: DEFAULT_SAVE.parts,
       unlockedUpgradeIds: [...INITIAL_UNLOCKED_UPGRADE_IDS, "piercing-core"],
+      ownedStarterWeaponIds: ["basic-laser"],
+      equippedStarterWeaponId: null,
       bestSurvivalMs: DEFAULT_SAVE.bestSurvivalMs,
       bestDefeatedEnemies: 8,
       settings: { ...DEFAULT_SAVE.settings },
@@ -239,9 +312,11 @@ describe("writeSave", () => {
     const storage = new MemoryStorage();
 
     const result = writeSave(storage, {
-      schemaVersion: 1,
-      researchData: 1.5,
+      schemaVersion: 2,
+      parts: 1.5,
       unlockedUpgradeIds: [...INITIAL_UNLOCKED_UPGRADE_IDS],
+      ownedStarterWeaponIds: ["basic-laser"],
+      equippedStarterWeaponId: "basic-laser",
       bestSurvivalMs: Number.MAX_SAFE_INTEGER + 1,
       bestDefeatedEnemies: Number.MAX_SAFE_INTEGER + 1,
       settings: { volume: 0.5, muted: false, screenShake: true },
@@ -251,6 +326,8 @@ describe("writeSave", () => {
     expect(loadSave(storage)).toEqual({
       ...DEFAULT_SAVE,
       unlockedUpgradeIds: [...INITIAL_UNLOCKED_UPGRADE_IDS],
+      ownedStarterWeaponIds: ["basic-laser"],
+      equippedStarterWeaponId: "basic-laser",
       settings: { volume: 0.5, muted: false, screenShake: true },
     });
   });
