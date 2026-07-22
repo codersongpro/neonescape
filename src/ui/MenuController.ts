@@ -16,7 +16,7 @@ export interface UnlockCardViewModel {
 }
 
 export interface StartViewModel {
-  researchData: number;
+  parts: number;
   unlockCards: readonly UnlockCardViewModel[];
 }
 
@@ -260,7 +260,7 @@ export class MenuController {
     );
 
     return {
-      researchData: this.saveData.parts,
+      parts: this.saveData.parts,
       unlockCards,
     };
   }

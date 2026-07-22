@@ -123,6 +123,20 @@ describe("loadSave", () => {
     }));
   });
 
+  it("버전 1의 100보다 큰 연구 데이터는 같은 수량의 부품으로 보존한다", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(SAVE_KEY, JSON.stringify({
+      schemaVersion: 1,
+      researchData: 275,
+      unlockedUpgradeIds: [],
+      bestSurvivalMs: 0,
+      bestDefeatedEnemies: 0,
+      settings: { volume: 0.7, muted: false, screenShake: true },
+    }));
+
+    expect(loadSave(storage).parts).toBe(275);
+  });
+
   it("버전 2의 부품 0은 다시 100으로 채우지 않는다", () => {
     const storage = new MemoryStorage();
     storage.setItem(SAVE_KEY, JSON.stringify({
@@ -144,6 +158,20 @@ describe("loadSave", () => {
     expect(loadSave(storage)).toEqual(expect.objectContaining({
       ownedStarterWeaponIds: ["rapid-gun"],
       equippedStarterWeaponId: null,
+    }));
+  });
+
+  it("버전 2 저장의 중복 기본 무기 ID를 한 번만 보존한다", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(SAVE_KEY, JSON.stringify({
+      ...DEFAULT_SAVE,
+      ownedStarterWeaponIds: ["basic-laser", "rapid-gun", "basic-laser"],
+      equippedStarterWeaponId: "rapid-gun",
+    }));
+
+    expect(loadSave(storage)).toEqual(expect.objectContaining({
+      ownedStarterWeaponIds: ["basic-laser", "rapid-gun"],
+      equippedStarterWeaponId: "rapid-gun",
     }));
   });
 

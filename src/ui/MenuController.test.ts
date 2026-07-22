@@ -223,7 +223,7 @@ describe("MenuController", () => {
     expect(actions.restart).toHaveBeenCalledOnce();
   });
 
-  it("연구 데이터가 충분할 때만 카드를 해금하고 같은 카드를 다시 구매하지 않는다", () => {
+  it("부품이 충분할 때만 카드를 해금하고 같은 카드를 다시 구매하지 않는다", () => {
     const { controller, persist, view } = createHarness({ save: createSave({ parts: 100 }) });
 
     controller.handle({ type: "unlock", upgradeId: "chain-lightning" });
@@ -235,7 +235,7 @@ describe("MenuController", () => {
       parts: 0,
       unlockedUpgradeIds: expect.arrayContaining(["chain-lightning"]),
     }));
-    expect(view.starts.at(-1)).toEqual(expect.objectContaining({ researchData: 0 }));
+    expect(view.starts.at(-1)).toEqual(expect.objectContaining({ parts: 0 }));
   });
 
   it("저장 실패 경고가 표시돼도 재도전을 막지 않는다", () => {

@@ -139,7 +139,7 @@ export class DomMenuView implements MenuViewPort {
     this.saveWarningElement.hidden = true;
     this.startElement.hidden = false;
     this.researchElement.hidden = false;
-    this.researchBalance.textContent = `보유 연구 데이터 ${model.researchData}`;
+    this.researchBalance.textContent = `보유 부품 ${model.parts}`;
     this.researchCleanupListeners.forEach((cleanup) => cleanup());
     this.researchCleanupListeners = [];
     this.researchOptions.replaceChildren();

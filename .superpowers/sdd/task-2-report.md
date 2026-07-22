@@ -56,3 +56,24 @@
 ## 후속 우려사항
 
 - 없음.
+
+## 독립 리뷰 재작업
+
+- `StartViewModel`의 화면 모델 필드를 `researchData`에서 `parts`로 변경했다.
+- `DomMenuView`의 잔액 문구를 `보유 부품`으로 변경했다.
+- 메뉴 화면 모델과 해금 테스트 기대값을 `parts`로 갱신했다.
+- v1 `researchData: 275`가 `parts: 275`로 보존되는 회귀 테스트를 추가했다.
+- v2 `ownedStarterWeaponIds`의 중복 제거와 장착 무기 보존을 확인하는 회귀 테스트를 추가했다.
+
+## 독립 리뷰 재검증
+
+- 명령: `npm.cmd run test:run -- src/systems/SaveSystem.test.ts src/ui/MenuController.test.ts`
+- 결과: 통과. 테스트 파일 2개, 테스트 42개가 모두 통과했다.
+- 명령: `npm.cmd run typecheck`
+- 결과: 통과.
+- 명령: `git diff --check`
+- 결과: 통과. 공백 오류가 없다.
+
+## 독립 리뷰 우려사항
+
+- 없음.
