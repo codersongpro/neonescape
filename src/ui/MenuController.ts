@@ -227,9 +227,13 @@ export class MenuController {
   private unlockUpgrade(upgradeId: UpgradeId): void {
     if (this.saveData.equippedStarterWeaponId === null) return;
 
+    if (!Object.hasOwn(LOCKED_UPGRADE_COSTS, upgradeId)) return;
+
     const cost = LOCKED_UPGRADE_COSTS[upgradeId];
     if (
-      cost === undefined ||
+      typeof cost !== "number" ||
+      !Number.isFinite(cost) ||
+      cost < 0 ||
       this.saveData.unlockedUpgradeIds.includes(upgradeId) ||
       this.saveData.parts < cost
     ) {

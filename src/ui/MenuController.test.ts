@@ -267,6 +267,29 @@ describe("MenuController", () => {
     expect(view.starts.at(-1)).toEqual(expect.objectContaining({ parts: 0 }));
   });
 
+  it.each(["unknown-upgrade", "__proto__", "constructor"])(
+    "런타임으로 위조된 %s 해금 명령은 저장하거나 화면 상태를 바꾸지 않는다",
+    (upgradeId) => {
+      const { controller, persist, view } = createHarness({
+        save: createSave({
+          parts: 1_000,
+          ownedStarterWeaponIds: ["basic-laser"],
+          equippedStarterWeaponId: "basic-laser",
+        }),
+      });
+      const beforeSave = controller.getSaveData();
+      const beforeStart = view.starts.at(-1);
+      const forgedCommand = JSON.parse(JSON.stringify({ type: "unlock", upgradeId }));
+
+      controller.handle(forgedCommand);
+
+      expect(persist).not.toHaveBeenCalled();
+      expect(controller.getSaveData()).toEqual(beforeSave);
+      expect(view.starts).toHaveLength(1);
+      expect(view.starts.at(-1)).toEqual(beforeStart);
+    },
+  );
+
   it("저장 실패 경고가 표시돼도 재도전을 막지 않는다", () => {
     const { actions, controller, view } = createHarness({
       save: createSave({
