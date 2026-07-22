@@ -60,8 +60,10 @@ class FakeMenuView implements MenuViewPort {
 function createSave(overrides: Partial<SaveData> = {}): SaveData {
   return {
     schemaVersion: DEFAULT_SAVE.schemaVersion,
-    researchData: DEFAULT_SAVE.researchData,
+    parts: DEFAULT_SAVE.parts,
     unlockedUpgradeIds: [...DEFAULT_SAVE.unlockedUpgradeIds],
+    ownedStarterWeaponIds: [...DEFAULT_SAVE.ownedStarterWeaponIds],
+    equippedStarterWeaponId: DEFAULT_SAVE.equippedStarterWeaponId,
     bestSurvivalMs: DEFAULT_SAVE.bestSurvivalMs,
     bestDefeatedEnemies: DEFAULT_SAVE.bestDefeatedEnemies,
     settings: { ...DEFAULT_SAVE.settings },
@@ -185,7 +187,7 @@ describe("MenuController", () => {
       defeatedEnemies: 27,
     };
     const { actions, controller, persist, view } = createHarness({
-      save: createSave({ researchData: 10 }),
+      save: createSave({ parts: 10 }),
     });
     const event = { type: "run-ended", result } as const;
 
@@ -195,7 +197,7 @@ describe("MenuController", () => {
 
     expect(persist).toHaveBeenCalledOnce();
     expect(persist.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
-      researchData: 10,
+      parts: 10,
       bestSurvivalMs: 220_000,
       bestDefeatedEnemies: 27,
     }));
@@ -204,7 +206,7 @@ describe("MenuController", () => {
   });
 
   it("연구 데이터가 충분할 때만 카드를 해금하고 같은 카드를 다시 구매하지 않는다", () => {
-    const { controller, persist, view } = createHarness({ save: createSave({ researchData: 100 }) });
+    const { controller, persist, view } = createHarness({ save: createSave({ parts: 100 }) });
 
     controller.handle({ type: "unlock", upgradeId: "chain-lightning" });
     controller.handle({ type: "unlock", upgradeId: "chain-lightning" });
@@ -212,10 +214,10 @@ describe("MenuController", () => {
 
     expect(persist).toHaveBeenCalledOnce();
     expect(persist.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
-      researchData: 0,
+      parts: 0,
       unlockedUpgradeIds: expect.arrayContaining(["chain-lightning"]),
     }));
-    expect(view.starts.at(-1)).toEqual(expect.objectContaining({ researchData: 0 }));
+    expect(view.starts.at(-1)).toEqual(expect.objectContaining({ parts: 0 }));
   });
 
   it("저장 실패 경고가 표시돼도 재도전을 막지 않는다", () => {

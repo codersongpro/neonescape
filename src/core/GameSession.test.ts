@@ -18,9 +18,11 @@ const NO_ACTIONS: ActionState = {
 
 function createSaveData(): SaveData {
   return {
-    schemaVersion: 1,
-    researchData: 0,
+    schemaVersion: 2,
+    parts: 100,
     unlockedUpgradeIds: ["overcharge", "rapid-fire", "dash-drive", "pickup-field", "bio-repair"],
+    ownedStarterWeaponIds: ["basic-laser"],
+    equippedStarterWeaponId: "basic-laser",
     bestSurvivalMs: 0,
     bestDefeatedEnemies: 0,
     settings: { volume: 0.7, muted: false, screenShake: true },

@@ -1,7 +1,8 @@
-import type { SaveWarningEvent, UpgradeId } from "../core/types";
+import type { SaveWarningEvent, StarterWeaponId, UpgradeId } from "../core/types";
+import { isStarterWeaponId } from "../data/starterWeapons";
 
 export const SAVE_KEY = "neon-escape.save.v1";
-export const SAVE_SCHEMA_VERSION = 1;
+export const SAVE_SCHEMA_VERSION = 2;
 
 export const INITIAL_UNLOCKED_UPGRADE_IDS: readonly UpgradeId[] = [
   "overcharge",
@@ -25,8 +26,10 @@ export interface SaveSettings {
 
 export interface SaveData {
   schemaVersion: number;
-  researchData: number;
+  parts: number;
   unlockedUpgradeIds: UpgradeId[];
+  ownedStarterWeaponIds: StarterWeaponId[];
+  equippedStarterWeaponId: StarterWeaponId | null;
   bestSurvivalMs: number;
   bestDefeatedEnemies: number;
   settings: SaveSettings;
@@ -34,8 +37,10 @@ export interface SaveData {
 
 export interface DeepReadonlySaveData {
   readonly schemaVersion: number;
-  readonly researchData: number;
+  readonly parts: number;
   readonly unlockedUpgradeIds: readonly UpgradeId[];
+  readonly ownedStarterWeaponIds: readonly StarterWeaponId[];
+  readonly equippedStarterWeaponId: StarterWeaponId | null;
   readonly bestSurvivalMs: number;
   readonly bestDefeatedEnemies: number;
   readonly settings: Readonly<SaveSettings>;
@@ -61,8 +66,10 @@ const ALL_UPGRADE_IDS: readonly UpgradeId[] = [
 
 const DEFAULT_SAVE_TEMPLATE: SaveData = {
   schemaVersion: SAVE_SCHEMA_VERSION,
-  researchData: 0,
+  parts: 100,
   unlockedUpgradeIds: [...INITIAL_UNLOCKED_UPGRADE_IDS],
+  ownedStarterWeaponIds: [],
+  equippedStarterWeaponId: null,
   bestSurvivalMs: 0,
   bestDefeatedEnemies: 0,
   settings: { volume: 0.7, muted: false, screenShake: true },
@@ -71,6 +78,7 @@ const DEFAULT_SAVE_TEMPLATE: SaveData = {
 export const DEFAULT_SAVE: DeepReadonlySaveData = Object.freeze({
   ...DEFAULT_SAVE_TEMPLATE,
   unlockedUpgradeIds: Object.freeze([...DEFAULT_SAVE_TEMPLATE.unlockedUpgradeIds]),
+  ownedStarterWeaponIds: Object.freeze([...DEFAULT_SAVE_TEMPLATE.ownedStarterWeaponIds]),
   settings: Object.freeze({ ...DEFAULT_SAVE_TEMPLATE.settings }),
 });
 
@@ -86,14 +94,14 @@ export function loadSave(storage: StorageLike): SaveData {
   if (rawSave === null) return createDefaultSave();
 
   try {
-    return normalizeSave(JSON.parse(rawSave));
+    return parseSave(JSON.parse(rawSave));
   } catch {
     return createDefaultSave();
   }
 }
 
 export function writeSave(storage: StorageLike, data: SaveData): SaveWriteResult {
-  const normalizedSave = normalizeSave(data);
+  const normalizedSave = parseSave(data);
 
   try {
     storage.setItem(SAVE_KEY, JSON.stringify(normalizedSave));
@@ -106,18 +114,40 @@ export function writeSave(storage: StorageLike, data: SaveData): SaveWriteResult
   }
 }
 
-function normalizeSave(value: unknown): SaveData {
-  if (!isRecord(value) || value.schemaVersion !== SAVE_SCHEMA_VERSION) {
-    return createDefaultSave();
-  }
+function parseSave(value: unknown): SaveData {
+  if (!isRecord(value)) return createDefaultSave();
+  if (value.schemaVersion === 1) return migrateVersion1(value);
+  if (value.schemaVersion === SAVE_SCHEMA_VERSION) return normalizeVersion2(value);
+  return createDefaultSave();
+}
 
+function migrateVersion1(value: Record<string, unknown>): SaveData {
+  const migratedParts = getNonNegativeSafeInteger(value.researchData, 0);
+
+  return normalizeVersion2({
+    ...value,
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    parts: Math.max(100, migratedParts),
+    ownedStarterWeaponIds: [],
+    equippedStarterWeaponId: null,
+  });
+}
+
+function normalizeVersion2(value: Record<string, unknown>): SaveData {
   const defaults = createDefaultSave();
   const settings = isRecord(value.settings) ? value.settings : {};
+  const ownedStarterWeaponIds = normalizeStarterWeaponIds(value.ownedStarterWeaponIds);
+  const equippedStarterWeaponId = isStarterWeaponId(value.equippedStarterWeaponId)
+    && ownedStarterWeaponIds.includes(value.equippedStarterWeaponId)
+    ? value.equippedStarterWeaponId
+    : null;
 
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
-    researchData: getNonNegativeSafeInteger(value.researchData, defaults.researchData),
+    parts: getNonNegativeSafeInteger(value.parts, defaults.parts),
     unlockedUpgradeIds: normalizeUpgradeIds(value.unlockedUpgradeIds),
+    ownedStarterWeaponIds,
+    equippedStarterWeaponId,
     bestSurvivalMs: getNonNegativeSafeInteger(value.bestSurvivalMs, defaults.bestSurvivalMs),
     bestDefeatedEnemies: getNonNegativeSafeInteger(
       value.bestDefeatedEnemies,
@@ -135,8 +165,10 @@ function normalizeSave(value: unknown): SaveData {
 function createDefaultSave(): SaveData {
   return {
     schemaVersion: DEFAULT_SAVE.schemaVersion,
-    researchData: DEFAULT_SAVE.researchData,
+    parts: DEFAULT_SAVE.parts,
     unlockedUpgradeIds: [...DEFAULT_SAVE.unlockedUpgradeIds],
+    ownedStarterWeaponIds: [...DEFAULT_SAVE.ownedStarterWeaponIds],
+    equippedStarterWeaponId: DEFAULT_SAVE.equippedStarterWeaponId,
     bestSurvivalMs: DEFAULT_SAVE.bestSurvivalMs,
     bestDefeatedEnemies: DEFAULT_SAVE.bestDefeatedEnemies,
     settings: { ...DEFAULT_SAVE.settings },
@@ -154,6 +186,16 @@ function normalizeUpgradeIds(value: unknown): UpgradeId[] {
     }
   }
 
+  return [...ids];
+}
+
+function normalizeStarterWeaponIds(value: unknown): StarterWeaponId[] {
+  if (!Array.isArray(value)) return [];
+
+  const ids = new Set<StarterWeaponId>();
+  for (const id of value) {
+    if (isStarterWeaponId(id)) ids.add(id);
+  }
   return [...ids];
 }
 
