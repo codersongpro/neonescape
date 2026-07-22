@@ -4,6 +4,7 @@ import type { DeepReadonly, RunResult, RunState, SessionEvent, UpgradeId } from 
 import { endRun } from "../systems/RunResultSystem";
 import {
   DEFAULT_SAVE,
+  LOCKED_UPGRADE_COSTS,
   SAVE_KEY,
   loadSave,
   type SaveData,
@@ -433,5 +434,77 @@ describe("MenuController", () => {
     expect(persist).not.toHaveBeenCalled();
     expect(controller.getSaveData()).toEqual(before);
     expect(view.starts).toHaveLength(1);
+  });
+
+  it("adds normal earned parts once and ignores a duplicate run-ended event", () => {
+    const { controller, persist } = createHarness({ save: createSave({ parts: 20 }) });
+    const event = {
+      type: "run-ended",
+      result: {
+        status: "lost",
+        stageNumber: 2,
+        elapsedMs: 30_000,
+        defeatedEnemies: 4,
+        earnedParts: 17,
+      },
+    } as const;
+
+    controller.handle(event);
+    controller.handle(event);
+
+    expect(persist).toHaveBeenCalledOnce();
+    expect(persist).toHaveBeenCalledWith(expect.objectContaining({ parts: 37 }));
+    expect(controller.getSaveData().parts).toBe(37);
+  });
+
+  it("builds start controls from parts, equipped weapons, and unlock state", () => {
+    const chainLightningCost = LOCKED_UPGRADE_COSTS["chain-lightning"]!;
+    const piercingCoreCost = LOCKED_UPGRADE_COSTS["piercing-core"]!;
+    const { view: lowPartsView } = createHarness({
+      save: createSave({
+        parts: 99,
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
+    });
+    const { view: equippedView } = createHarness({
+      save: createSave({
+        parts: chainLightningCost,
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+      }),
+    });
+    const { view: unlockedView } = createHarness({
+      save: createSave({
+        parts: piercingCoreCost,
+        ownedStarterWeaponIds: ["basic-laser"],
+        equippedStarterWeaponId: "basic-laser",
+        unlockedUpgradeIds: [...DEFAULT_SAVE.unlockedUpgradeIds, "chain-lightning"],
+      }),
+    });
+
+    const lowPartsModel = lowPartsView.starts.at(-1)!;
+    const equippedModel = equippedView.starts.at(-1)!;
+    const unlockedModel = unlockedView.starts.at(-1)!;
+
+    expect(lowPartsModel.weaponCards.find((card) => card.id === "rapid-gun")?.canBuy).toBe(false);
+    expect(equippedModel.unlockCards.find((card) => card.id === "chain-lightning")?.canUnlock).toBe(true);
+    expect(equippedModel.unlockCards.find((card) => card.id === "piercing-core")?.canUnlock).toBe(false);
+    expect(unlockedModel.unlockCards.find((card) => card.id === "chain-lightning")?.canUnlock).toBe(false);
+  });
+
+  it("returns independent owned weapon and unlocked skill arrays", () => {
+    const expected = createSave({
+      ownedStarterWeaponIds: ["basic-laser"],
+      equippedStarterWeaponId: "basic-laser",
+      unlockedUpgradeIds: [...DEFAULT_SAVE.unlockedUpgradeIds, "chain-lightning"],
+    });
+    const { controller } = createHarness({ save: expected });
+    const exposedSave = controller.getSaveData();
+
+    exposedSave.ownedStarterWeaponIds.push("rapid-gun");
+    exposedSave.unlockedUpgradeIds.push("piercing-core");
+
+    expect(controller.getSaveData()).toEqual(expected);
   });
 });
